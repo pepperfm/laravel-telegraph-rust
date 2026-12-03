@@ -423,3 +423,20 @@ M3 review-fix gate: 60 unit/integration tests (including 3 isolated PostgreSQL),
 M4 review fixes: verify member identity and resulting status after demotion; reject invalid command scopes; deduplicate native timestamp conversion. Photo deletion and invite expiration clearing use the existing SDK transport and payloads. Button styles and direct-message admin permissions are deferred to M6 Task 30.
 
 Release 0.2.0 preparation: M2 and M4 completed under agreed standalone API scope. Full gate PASS: 71 unit/integration tests, 2 compile-fail doctests, 3 isolated PG scenarios, external consumer, fmt/check/clippy/build/diff. SDK gaps deferred to M6 Task 30. Package file list verified, publication pending.
+
+## M5 files and persistence
+
+| Capability | Native API / adapter |
+|---|---|
+| File info and download | SDK GetFile and the SDK-owned HTTP client, strict HTTP 200 and complete bounded response, total Telegram deadline, sanitized FileError; tests/files.rs |
+| File storage | Laravel storage::Disk, disk-relative destination, complete download before write, local replacement and confinement; tests/files.rs |
+| Model registration and lookup | Explicit bot registration with PostgreSQL transaction advisory lock; DB row IDs distinct from Telegram identities; pair-scoped chat registration, rename/metadata update, same-identity credential rotation; tests/laravel.rs and tests/sp_compat.rs |
+| Scoped state | StateScope on native cache::Repository, typed JSON get/put/forget, explicit TTL, bot/chat/user namespace; tests/storage.rs |
+
+The source concepts StoresFiles/Downloadable/Attachment, TelegraphBot/TelegraphChat and HasStorage/Storable are mapped to native SDK and framework facilities rather than recreated. No separate storage driver, new schema, implicit inbound registration or persistent state contract. Local Bot API absolute file paths are not supported. Memory cache and local disks are tested; S3/Redis are not claimed as integration-tested. Applications own credential authorization, destination authorization, cache lifecycle, and any direct SQL writes.
+
+M5 local gate: 75 unit/integration tests (including 3 isolated PostgreSQL scenarios), 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. Local disk external directory symlink is rejected; final-component symlink is replaced without following it. No new external dependency version (Tokio promoted to a direct runtime dependency).
+
+M5 review-fix gate: 77 unit/integration tests (including 3 isolated PostgreSQL scenarios), 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. Query classification guard and cross-origin redirect regression failed before the fixes and passed afterward. Cache backend failures and invalid scope IDs are tested. Explicit identity/credential reads use the writer; no physical read replica tested. Reqwest 0.12 is now a direct dependency at the already locked SDK version, without a second transport. Default SDK transport rejects redirects and disables Referer; injected SDK clients remain caller-configured. No schema or queue payload changes.
+
+M5 second review fixes: accept only HTTP 200 without Content-Range and reject changed final URL; stream bounded bytes using the existing SDK HTTP client because native Download discards response status. Native GetFile remains unchanged. Preserve slash-separated path segments and configured endpoint prefix. Explicit identity lookups use one writer query, rejecting ambiguous legacy bot identities. Regression failed before fix and passed afterward; 79 unit/integration tests including 3 isolated PG scenarios, 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. No live Telegram, physical replica, Redis or S3 validation. Caller-supplied SDK transport policy remains caller responsibility. Re-review pending.

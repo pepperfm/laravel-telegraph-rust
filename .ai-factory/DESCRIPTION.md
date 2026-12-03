@@ -37,3 +37,9 @@ M2 supported subset implemented locally: native keyboard builders and markup, st
 M3 implemented: explicit handler registry, 23 native update types, strict webhook parsing, webhook lifecycle and native single-batch polling. Full gate passed; M2 style capability remains blocked.
 
 M4 management implemented with verified demotion, native chat photo deletion recovery and invite expiry clearing. Button styles and direct-message admin permissions are deferred to M6.
+
+M5 implemented: bounded SDK file downloads, native Laravel disk storage and scoped expiring cache state, explicit model registration/lookup and credential rotation. Local full gate passed (75 tests, 2 doctests, 3 PG scenarios included). No schema changes; review pending.
+
+M5 review fixes: writer-returning model mutations, writer identity/credential/queue reads, credential-safe default SDK transport, fallible client initialization and backend failure coverage. Both blocking regressions reproduced then passed. Full local gate: 77 tests + 2 doctests; re-review pending.
+
+M5 second review fixes: accept only HTTP 200 without Content-Range and reject changed final URL; stream bounded bytes using the existing SDK HTTP client because native Download discards response status. Native GetFile remains unchanged. Preserve slash-separated path segments and configured endpoint prefix. Explicit identity lookups use one writer query, rejecting ambiguous legacy bot identities. Regression failed before fix and passed afterward; 79 unit/integration tests including 3 isolated PG scenarios, 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. No live Telegram, physical replica, Redis or S3 validation. Caller-supplied SDK transport policy remains caller responsibility. Re-review pending.

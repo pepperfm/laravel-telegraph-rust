@@ -18,7 +18,7 @@
 
 - [x] **M4 — Bot, chat & community management** — bot/chat info, profile photos, registered commands, menu info, title/description/photo, reactions, leave, forum topics, invite links, members/admins, ban/restrict/promote/demote и permissions, join request moderation. Приёмка: bot/chat/thread scopes и typed privileges, тесты wire contracts; не дублировать SDK enums/DTO. Direct-message admin permission перенесено в M6.
 
-- [ ] **M5 — Files & persistence ergonomics** — file info/download/store, безопасная работа с local bytes/path и filenames, scoped bot/chat/user state, удобные модели и регистрация чатов. Оценить нативные Laravel filesystem/cache APIs вместо копирования PHP StorageDriver; определить поддерживаемые backend и lifecycle явно. Приёмка: изоляция bot/chat/user, безопасные пути, отсутствие утечки credentials, fresh/legacy DB tests; изменения схемы только после согласования, no automatic migrations on existing DB.
+- [x] **M5 — Files & persistence ergonomics** — file info/download/store, безопасная работа с local bytes/path и filenames, scoped bot/chat/user state, удобные модели и регистрация чатов. Оценить нативные Laravel filesystem/cache APIs вместо копирования PHP StorageDriver; определить поддерживаемые backend и lifecycle явно. Приёмка: изоляция bot/chat/user, безопасные пути, отсутствие утечки credentials, fresh/legacy DB tests; изменения схемы только после согласования, no automatic migrations on existing DB.
 
 - [ ] **M6 — Advanced Telegram interactions** — polls/quizzes, inline query results, games, invoice/pre-checkout/payment/refund Stars, business-specific operations и rich messages/rich blocks/rich text, которые реально поддерживает выбранный SDK. Приёмка: типизированные builders/re-exports, validation и fixtures для каждой заявленной возможности. SDK gaps (например, возможные новые rich message, button style, business APIs) сначала подтвердить по версии; не обещать поддержку без проверки и не реализовывать собственный протокол. Обновление SDK — отдельное обоснованное решение.
 
@@ -43,7 +43,8 @@
 | M2 — Keyboards & interactive controls | 2026-12-03 |
 | M3 — Inbound updates & handlers | 2026-12-03 |
 | M4 — Bot, chat & community management | 2026-12-03 |
+| M5 — Files & persistence ergonomics | 2026-12-03 |
 
 ## Next
 
-Release 0.2.0: publish after clean package verification. Next development milestone: M5 — Files & persistence ergonomics. M6 Task 30 revisits button styles and direct-message administrator permission. 22/42 tasks complete under the agreed scope.
+M5 implemented and locally verified; independent review pending. Next development milestone: M6 — Advanced Telegram interactions. M6 Task 30 revisits button styles and direct-message administrator permission. 26/42 tasks complete under the agreed scope.

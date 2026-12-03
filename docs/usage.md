@@ -269,3 +269,51 @@ SDK 0.13 limitations: button styles and direct-message administrator permissions
 `demote_member(user).await` clears the SDK-supported administrative flags and checks the resulting member identity and status. A failed verification does not undo the preceding mutation; concurrent changes remain possible. No guarantee about future status or unsupported privileges is made.
 
 Use `edit_invite_link(link).expire_at(0)?` to explicitly send a zero expiration timestamp. Omit the option when not specifying a new value; Telegram decides the remote result. Positive timestamps use the SDK date type. No live Telegram integration was performed.
+
+## File downloads and scoped state
+
+Use a native Telegram FileId or metadata from file_info. Downloads are bounded in memory (20 MiB and 30 seconds by default); the limit is enforced against both the metadata and the bytes received. The timeout is an upper bound covering Telegram requests, not a subsequent disk write. The default SDK client also has a 17-second per-request timeout, which may expire sooner. The byte limit applies to downloaded file content, not the SDK-buffered getFile JSON response. Missing size metadata uses the SDK's sentinel and is checked against the actual byte limit. The adapter requires HTTP 200, rejects partial responses (including Content-Range), and checks the declared length and streamed bytes before any disk write. File metadata uses native GetFile; downloading reuses the SDK HTTP client because its download helper does not expose the HTTP status. Nested file paths preserve their slash-separated segments under the configured API prefix. Local Bot API absolute file paths are not supported by this adapter.
+
+~~~rust,ignore
+use laravel_telegraph::{DownloadLimits, FileId};
+
+let id = FileId("telegram-file-id".into());
+let info = bot.file_info(id.clone()).await?;
+let bytes = bot.download_file_path(&info, DownloadLimits::default()).await?;
+
+let disk = laravel::storage::disk("local")?;
+bot.store_file(id, &disk, "reports/report.pdf", DownloadLimits::default()).await?;
+~~~
+
+Telegraph::new and the stored-model client disable HTTP redirects and automatic Referer headers to avoid leaking credentials in Telegram URLs. Use Telegraph::try_new for fallible HTTP client initialization. When supplying a Bot through from_bot, configure its HTTP client to reject redirects and disable Referer yourself; its endpoint and transport configuration must be trusted.
+
+The destination must be a caller-authorized, disk-relative path, not an untrusted Telegram filename. Storage uses the selected Laravel disk's replacement and confinement semantics. A failed download never writes the destination. Local disk writes replace existing files atomically, reject traversal through external directory symlinks, and replace a final-component symlink without following it; the caller must keep the disk root trusted. S3 or other configured disks use their native semantics and feature configuration; those backends have not been integration-tested here. Never use public disks for sensitive documents without an explicit access policy.
+
+### Model registration
+
+~~~rust,ignore
+use laravel_telegraph::{ChatId, TelegraphBot};
+
+let bot = TelegraphBot::register(token, Some("My bot")).await?;
+let chat = bot.register_chat(ChatId(-100123), "Channel", Some("channel"), None).await?;
+let updated = chat.update_metadata("New name", Some("channel"), None).await?;
+let existing = bot.find_chat(ChatId(-100123)).await?;
+let by_telegram_id = TelegraphBot::find_by_telegram_id(123).await?;
+bot.rotate_token(new_token).await?;
+~~~
+
+Model find uses the database primary key; find_by_telegram_id resolves Telegram identity (chat lookup also requires a database bot ID). Registration is explicit, never performed by inbound dispatch; duplicate registration fails without changing metadata. PostgreSQL serializes package registrations of the same bot identity; the existing unique token and bot/chat constraints remain unchanged. Direct database writers must maintain the same identity invariant; ambiguous legacy bot identities return an error. Credential rotation accepts only the existing Telegram identity; clients already constructed retain their old credential, while future resolutions and queued sends read the current credential from the writer, bypassing read replicas. Registration and metadata updates return the written row directly; explicit Telegram identity lookups use one writer query and return an error for ambiguous legacy bot identities. Rotation does not validate the token with Telegram.
+
+### Expiring state
+
+~~~rust,ignore
+use laravel_telegraph::{ChatId, StateScope};
+
+let cache = laravel::cache::store("memory")?;
+let scope = StateScope::Chat { bot_id: bot.id, chat_id: ChatId(-100123) };
+scope.put(&cache, "step", 2_u32, 600).await?;
+let step = scope.get::<u32>(&cache, "step").await?;
+scope.forget(&cache, "step").await?;
+~~~
+
+Choose the native Laravel repository explicitly. Bot scopes use the database bot ID, chat scopes add the Telegram chat ID, and user scopes add the Telegram user ID within that chat. Keys accept ASCII letters, digits, dot, underscore and hyphen (1–100 bytes); TTL is 1 second to 365 days. Use only non-secret keys and values. The memory backend is process-local; other configured repositories follow Laravel's backend, expiration and eviction semantics. This is cache state, not durable workflow storage, and no new tables, custom drivers, or automatic state deletion on model removal are introduced. Application-specific persistent state, concurrency control and cleanup belong to the application.

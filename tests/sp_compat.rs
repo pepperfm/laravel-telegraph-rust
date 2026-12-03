@@ -78,6 +78,11 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
         assert!(TelegraphBot::register("invalid", None).await.is_err());
         let chat = TelegraphChat::find(42).await?.unwrap();
         assert_eq!(chat.chat_id, "-100123");
+        assert_eq!(TelegraphChat::find_by_telegram_id(41, laravel_telegraph::ChatId(-100123)).await?.unwrap().id, 42);
+        assert!(TelegraphChat::find_by_telegram_id(43, laravel_telegraph::ChatId(-100123)).await?.is_none());
+        assert_eq!(TelegraphBot::find_by_telegram_id(123).await?.unwrap().id, 41);
+        assert!(chat.created_at.is_none());
+
         assert_eq!(chat.chat_type.as_deref(), Some("channel"));
         assert_eq!(chat.from_user.unwrap()["id"], 123);
         assert!(TelegraphBot::find(41).await?.is_some());
@@ -162,9 +167,7 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
             assert!(payload.contains("telegraph"));
             assert!(!payload.contains("123:OLD") && !payload.contains("123:NEW") && !payload.contains("456:OTHER"));
         }
-        db::query!("UPDATE telegraph_bots SET token = '123:NEW' WHERE id = 41")
-            .statement()
-            .await?;
+        TelegraphBot::find(41).await?.unwrap().rotate_token("123:NEW").await?;
         Ok::<_, laravel::Error>(())
     })
     .await?;

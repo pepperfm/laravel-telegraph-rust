@@ -2374,11 +2374,13 @@ dependencies = [
  "imagesize",
  "laravel-rust",
  "laravel-rust-queue",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "subtle",
  "teloxide-core",
  "thiserror",
+ "tokio",
  "url",
 ]
 

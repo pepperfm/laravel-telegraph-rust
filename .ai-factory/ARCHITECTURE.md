@@ -59,3 +59,7 @@ M3 review: polling rejects known malformed batches and contains SDK unwinds at t
 M4: src/bot.rs — bot commands/info and menu/profile reads; src/chat_management.rs — chat settings, reactions, forum topics and invite links; src/members.rs — membership and permissions. Existing request.rs owns setters, native SDK types and sanitized errors. No custom transport or duplicated Telegram DTOs. deleteChatPhoto return mismatch and direct-message admin flag remain SDK gaps.
 
 M4 review: verified two-request demotion; delete_photo recovers only a strict successful boolean result from native SDK; shared timestamp conversion, explicit edit expiry zero.
+
+M5: files.rs wraps SDK GetFile and reuses the SDK HTTP client for strictly validated complete downloads with byte and time limits and delegates complete file writes to Laravel storage::Disk. storage.rs scopes typed expiring state over a caller-selected cache::Repository, not a durable storage contract. models.rs uses explicit pair-scoped chat registration and same-identity credential rotation; PostgreSQL advisory transaction lock serializes package bot registrations without changing schema. Direct SQL writers must preserve the identity invariant.
+
+M5 review: Laravel returning write APIs map updated models directly; explicit Telegram identity and queue credential resolution use the writer. Default SDK client retains native timeouts and rejects redirects with automatic Referer disabled; externally supplied Bot remains a trusted transport. No alternate HTTP implementation or schema changes.

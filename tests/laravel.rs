@@ -90,6 +90,61 @@ async fn postgres_models_and_authenticated_webhook(app: Application) -> laravel:
         .statement()
         .await?;
     db::query!("INSERT INTO telegraph_chats (id, chat_id, name, type, telegraph_bot_id) VALUES (42, '123', 'original', 'private', 41)").statement().await?;
+    // A read-classified mutation would be routed to a replica on a split connection.
+    db::default_connection()?.before_executing(|query| {
+        if query.read && (query.sql.starts_with("INSERT INTO telegraph_") || query.sql.starts_with("UPDATE telegraph_"))
+        {
+            return Err(laravel::Error::msg("Mutation classified as read"));
+        }
+        Ok(())
+    });
+    let (a, b) = tokio::join!(
+        TelegraphBot::register("789:FIRST", Some("A")),
+        TelegraphBot::register("789:SECOND", Some("B"))
+    );
+    let created = match (a, b) {
+        (Ok(bot), Err(_)) | (Err(_), Ok(bot)) => bot,
+        other => panic!("Expected exactly one registration: {other:?}"),
+    };
+    assert_eq!(TelegraphBot::find_by_telegram_id(789).await?.unwrap().id, created.id);
+    assert!(TelegraphBot::find_by_telegram_id(999_999).await?.is_none());
+    db::query!("INSERT INTO telegraph_bots (token, name) VALUES ('789:FIXTURE_LEGACY_DUPLICATE', 'Legacy duplicate')")
+        .statement()
+        .await?;
+    let ambiguous = TelegraphBot::find_by_telegram_id(789).await.unwrap_err();
+    assert!(format!("{ambiguous}").contains("Ambiguous Telegram bot identity"));
+    assert!(!format!("{ambiguous} {ambiguous:?}").contains("FIXTURE_LEGACY_DUPLICATE"));
+    db::query!("DELETE FROM telegraph_bots WHERE name = 'Legacy duplicate'")
+        .statement()
+        .await?;
+    let other = TelegraphBot::register("790:TEST", None).await?;
+    let chat_id = laravel_telegraph::ChatId(-100123);
+    let (a, b) = tokio::join!(
+        created.register_chat(chat_id, "A", Some("channel"), None),
+        created.register_chat(chat_id, "B", None, None)
+    );
+    let created_chat = match (a, b) {
+        (Ok(chat), Err(_)) | (Err(_), Ok(chat)) => chat,
+        other => panic!("Expected exactly one chat: {other:?}"),
+    };
+    let other_chat = other.register_chat(chat_id, "Other", None, None).await?;
+    assert_ne!(created_chat.id, other_chat.id);
+    assert_eq!(created.find_chat(chat_id).await?.unwrap().id, created_chat.id);
+    assert_eq!(other.find_chat(chat_id).await?.unwrap().id, other_chat.id);
+    let updated = created_chat
+        .update_metadata("Updated", Some("channel"), Some(json!({"id":1})))
+        .await?;
+    assert_eq!(updated.from_user, Some(json!({"id":1})));
+    assert_eq!(updated.name, "Updated");
+    assert!(
+        TelegraphChat::register(9999, chat_id, "Missing", None, None)
+            .await
+            .is_err()
+    );
+    assert!(created.rotate_token("790:WRONG").await.is_err());
+    created.rotate_token("789:ROTATED").await?;
+    assert!(TelegraphBot::register("789:DIFFERENT", None).await.is_err());
+    assert_eq!(created.rename(Some("Renamed")).await?.name.as_deref(), Some("Renamed"));
     let bot = TelegraphBot::find(41).await?.unwrap();
     let chat = TelegraphChat::find(42).await?.unwrap();
     assert_eq!(chat.client().await?.id().0, 123);

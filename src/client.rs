@@ -20,10 +20,33 @@ pub struct Telegraph {
 }
 
 impl Telegraph {
+    /// Create a client with the SDK's default timeouts and credential-safe redirect policy.
+    ///
+    /// # Panics
+    /// Like the original SDK constructor, panics if HTTP client initialization fails.
+    /// Use try_new for recoverable initialization errors.
+    #[expect(
+        clippy::expect_used,
+        reason = "Preserve the existing infallible SDK constructor contract without an insecure fallback"
+    )]
     pub fn new(token: impl Into<String>) -> Self {
-        Self::from_bot(Bot::new(token)).with_polling_http_timeout(std::time::Duration::from_secs(17))
+        Self::try_new(token).expect("Could not initialize Telegraph HTTP client")
     }
 
+    pub fn try_new(token: impl Into<String>) -> std::result::Result<Self, crate::InvalidRequest> {
+        let client = teloxide_core::net::default_reqwest_settings()
+            .referer(false)
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                attempt.error("Telegram redirects are disabled")
+            }))
+            .build()
+            .map_err(|_| crate::InvalidRequest::new("Could not initialize Telegraph HTTP client"))?;
+        Ok(Self::from_bot(Bot::with_client(token, client))
+            .with_polling_http_timeout(std::time::Duration::from_secs(17)))
+    }
+
+    /// Use a caller-configured SDK client. The caller must disable automatic redirects
+    /// and Referer headers: Telegram request URLs contain credentials.
     pub fn from_bot(bot: Bot) -> Self {
         Self {
             bot,

@@ -83,7 +83,8 @@ Register the webhook at `https://your-app.example/api/telegraph/1/webhook` with 
 | Keyboards | Inline/reply builders, callback data, Web Apps, keyboard edits |
 | Inbound | Commands, callback actions, typed update handlers, authenticated webhooks, polling |
 | Management | Bot commands, menus, chat settings, reactions, forum topics, invite links and moderation |
-| Laravel | Bot/chat models, opt-in PostgreSQL migrations, native notification channel |
+| Files & state | Bounded downloads, Laravel disk storage, scoped expiring cache state |
+| Laravel | Bot/chat registration and lookup, opt-in PostgreSQL migrations, native notification channel |
 
 Native Telegram types are available through `telegram_types`; use `bot.sdk()` for lower-level requests.
 

@@ -18,13 +18,17 @@ impl TelegraphRoute {
     async fn client(self) -> laravel::Result<Chat> {
         match self {
             Self::StoredChat { row_id } => {
-                let chat = TelegraphChat::find(row_id)
+                let chat = TelegraphChat::query()
+                    .use_write_connection()
+                    .find(row_id)
                     .await?
                     .ok_or_else(|| terminal_failure("Telegraph notification chat no longer exists"))?;
                 chat.client().await
             }
             Self::DirectChat { bot_id, chat_id } => {
-                let bot = TelegraphBot::find(bot_id)
+                let bot = TelegraphBot::query()
+                    .use_write_connection()
+                    .find(bot_id)
                     .await?
                     .ok_or_else(|| terminal_failure("Telegraph notification bot no longer exists"))?;
                 Ok(bot.client().await?.chat(ChatId(chat_id)))
