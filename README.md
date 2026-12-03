@@ -8,6 +8,8 @@ Inspired by [DefStudio Telegraph](https://github.com/defstudio/telegraph), the o
 [![docs.rs](https://img.shields.io/docsrs/laravel-telegraph)](https://docs.rs/laravel-telegraph)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+Looking for the Go adapter? See [Laravel Telegraph for Go](https://github.com/pepperfm/laravel-telegraph-go) ([Go Packages](https://pkg.go.dev/github.com/pepperfm/laravel-telegraph-go)).
+
 ## Installation
 
 ```bash

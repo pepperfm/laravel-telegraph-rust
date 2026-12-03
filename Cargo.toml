@@ -1,9 +1,13 @@
 [package]
 name = "laravel-telegraph"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.99"
-description = "Fluent Telegram bot integration for Laravel Rust"
+description = "Fluent Telegram Bot API integration for Laravel Rust"
+keywords = ["telegram", "laravel", "bot", "webhook", "notifications"]
+categories = ["api-bindings", "web-programming"]
+documentation = "https://docs.rs/laravel-telegraph"
+readme = "README.md"
 repository = "https://github.com/pepperfm/laravel-telegraph-rust"
 license = "MIT"
 exclude = [".ai-factory/", "AGENTS.md"]

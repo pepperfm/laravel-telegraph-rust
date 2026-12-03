@@ -2369,7 +2369,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-telegraph"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "imagesize",
  "laravel-rust",

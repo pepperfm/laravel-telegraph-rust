@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Add crates.io search keywords, categories, documentation and README metadata.
+- Link to the Go adapter and its package documentation.
+- No changes to the public API, dependencies or runtime behavior.
+
 ## 1.0.0 — 2026-12-03
 
 - Add bounded file downloads, native disk storage, scoped cache state and model lookup/credential rotation.
