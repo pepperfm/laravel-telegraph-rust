@@ -1,11 +1,12 @@
 [package]
 name = "laravel-telegraph"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Fluent Telegram bot integration for Laravel Rust"
 repository = "https://github.com/pepperfm/laravel-telegraph"
 license = "MIT"
+exclude = [".ai-factory/", "AGENTS.md"]
 
 [dependencies]
 laravel = { package = "laravel-rust", version = "0.1", default-features = false, features = ["database-postgres"] }

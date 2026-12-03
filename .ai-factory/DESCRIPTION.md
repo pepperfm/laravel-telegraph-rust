@@ -2,7 +2,7 @@
 
 ## Назначение
 
-laravel-telegraph — небольшая Rust-библиотека интеграции Telegram Bot API с Laravel Rust, вдохновлённая DefStudio Telegraph. Первоначальный потребитель — StreamsPanel (SP-Rust). Цель M0 — покрыть требуемые SP операции без переноса продуктовой логики в пакет и без собственной реализации Bot API.
+laravel-telegraph — небольшая Rust-библиотека интеграции Telegram Bot API с Laravel Rust, с собственным публичным API. Первоначальный потребитель — StreamsPanel (SP-Rust). Цель M0 — покрыть требуемые SP операции без переноса продуктовой логики в пакет и без собственной реализации Bot API.
 
 ## Стек
 
@@ -35,3 +35,5 @@ M1 review: добавлена согласованная зависимость 
 M2 supported subset implemented locally: native keyboard builders and markup, strict legacy CallbackData codec, callback answers. Style support blocked by SDK; M2 not fully complete.
 
 M3 implemented: explicit handler registry, 23 native update types, strict webhook parsing, webhook lifecycle and native single-batch polling. Full gate passed; M2 style capability remains blocked.
+
+M4 management implemented with verified demotion, native chat photo deletion recovery and invite expiry clearing. Button styles and direct-message admin permissions are deferred to M6.

@@ -1,13 +1,16 @@
 //! A fluent Telegram Bot API adapter backed by teloxide-core.
 mod attachment_limits;
 mod attachments;
+mod bot;
 mod callback;
+mod chat_management;
 mod client;
 mod edit;
 mod error;
 mod handler;
 mod inbound;
 mod keyboard;
+mod members;
 mod message;
 mod models;
 mod notification;

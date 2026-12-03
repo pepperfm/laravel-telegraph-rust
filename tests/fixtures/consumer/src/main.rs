@@ -133,3 +133,35 @@ async fn m3_api(bot: Telegraph, url: url::Url) -> Result<(), Box<dyn std::error:
         .await?;
     Ok(())
 }
+
+#[allow(dead_code)]
+async fn m4_api(bot: Telegraph) -> laravel_telegraph::OperationResult<()> {
+    use laravel_telegraph::telegram_types::{BotCommand, BotCommandScope, ChatPermissions, MenuButton, UserId};
+    let _ = bot.get_me().send().await?;
+    bot.set_commands([BotCommand::new("start", "Start")])
+        .scope(BotCommandScope::Default)
+        .send()
+        .await?;
+    bot.set_menu(MenuButton::Commands).send().await?;
+    let chat = bot.chat(ChatId(-123));
+    let _ = chat.info().send().await?;
+    let topic = chat.create_forum_topic("Topic").send().await?;
+    chat.close_forum_topic(topic.thread_id).send().await?;
+    let invite = chat
+        .create_invite_link()
+        .name("Fixture")
+        .creates_join_request(true)
+        .send()
+        .await?;
+    chat.revoke_invite_link(invite.invite_link).send().await?;
+    chat.restrict_member(UserId(123), ChatPermissions::SEND_MESSAGES)
+        .send()
+        .await?;
+    chat.promote_member(UserId(123))
+        .can_delete_messages(true)
+        .send()
+        .await?;
+    chat.demote_member(UserId(123)).await?;
+    chat.delete_photo().await?;
+    Ok(())
+}

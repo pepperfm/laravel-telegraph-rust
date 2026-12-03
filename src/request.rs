@@ -372,3 +372,59 @@ impl PendingRequest<JsonRequest<AnswerPreCheckoutQuery>> {
         self
     }
 }
+
+options!(JsonRequest<SetMyCommands>; scope(value: BotCommandScope) => scope, language_code(value: impl Into<String>) => language_code);
+
+options!(JsonRequest<GetMyCommands>; scope(value: BotCommandScope) => scope, language_code(value: impl Into<String>) => language_code);
+
+options!(JsonRequest<DeleteMyCommands>; scope(value: BotCommandScope) => scope, language_code(value: impl Into<String>) => language_code);
+
+options!(JsonRequest<GetUserProfilePhotos>; offset(value: u32) => offset, limit(value: u8) => limit);
+
+options!(JsonRequest<SetMessageReaction>; is_big(value: bool) => is_big);
+
+options!(JsonRequest<CreateForumTopic>; icon_color(value: Rgb) => icon_color, icon_custom_emoji_id(value: CustomEmojiId) => icon_custom_emoji_id);
+
+options!(JsonRequest<EditForumTopic>; name(value: impl Into<String>) => name, icon_custom_emoji_id(value: CustomEmojiId) => icon_custom_emoji_id);
+
+// Keep the SDK's native timestamp type without introducing a direct chrono
+// dependency. Epoch zero is meaningful only for an explicitly edited expiry.
+macro_rules! timestamp_option {
+    ($payload:ty, $method:ident, $setter:ident, $allow_zero:literal) => {
+        impl PendingRequest<JsonRequest<$payload>> {
+            pub fn $method(mut self, unix_seconds: u32) -> std::result::Result<Self, InvalidRequest> {
+                if unix_seconds == 0 && !$allow_zero {
+                    return Err(InvalidRequest::new(
+                        "Omit the timestamp for an unbounded interval",
+                    ));
+                }
+                // UntilDate treats zero as Forever. Obtain the native epoch
+                // from the representable timestamp one without a new dependency.
+                let UntilDate::Date(date) =
+                    serde_json::from_value::<UntilDate>(serde_json::Value::from(unix_seconds.max(1)))
+                        .map_err(|_| InvalidRequest::new("Invalid Unix timestamp"))?
+                else {
+                    return Err(InvalidRequest::new("Invalid Unix timestamp"));
+                };
+                let date = date - std::time::Duration::from_secs(u64::from(unix_seconds == 0));
+                self.0 = self.0.$setter(date);
+                Ok(self)
+            }
+        }
+    };
+}
+
+options!(JsonRequest<CreateChatInviteLink>; name(value: impl Into<String>) => name, member_limit(value: u32) => member_limit, creates_join_request(value: bool) => creates_join_request);
+timestamp_option!(CreateChatInviteLink, expire_at, expire_date, false);
+
+options!(JsonRequest<EditChatInviteLink>; name(value: impl Into<String>) => name, member_limit(value: u32) => member_limit, creates_join_request(value: bool) => creates_join_request);
+timestamp_option!(EditChatInviteLink, expire_at, expire_date, true);
+
+options!(JsonRequest<BanChatMember>; revoke_messages(value: bool) => revoke_messages);
+options!(JsonRequest<UnbanChatMember>; only_if_banned(value: bool) => only_if_banned);
+options!(JsonRequest<RestrictChatMember>; use_independent_chat_permissions(value: bool) => use_independent_chat_permissions);
+options!(JsonRequest<SetChatPermissions>; use_independent_chat_permissions(value: bool) => use_independent_chat_permissions);
+timestamp_option!(BanChatMember, until, until_date, false);
+timestamp_option!(RestrictChatMember, until, until_date, false);
+
+options!(JsonRequest<PromoteChatMember>; is_anonymous(value: bool) => is_anonymous, can_manage_chat(value: bool) => can_manage_chat, can_post_messages(value: bool) => can_post_messages, can_edit_messages(value: bool) => can_edit_messages, can_delete_messages(value: bool) => can_delete_messages, can_post_stories(value: bool) => can_post_stories, can_edit_stories(value: bool) => can_edit_stories, can_delete_stories(value: bool) => can_delete_stories, can_manage_video_chats(value: bool) => can_manage_video_chats, can_restrict_members(value: bool) => can_restrict_members, can_promote_members(value: bool) => can_promote_members, can_change_info(value: bool) => can_change_info, can_invite_users(value: bool) => can_invite_users, can_pin_messages(value: bool) => can_pin_messages, can_manage_topics(value: bool) => can_manage_topics);

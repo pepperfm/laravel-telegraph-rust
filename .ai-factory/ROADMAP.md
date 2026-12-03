@@ -1,12 +1,10 @@
 # Roadmap — laravel-telegraph
 
-> Самостоятельная идиоматическая Rust-библиотека для Laravel Rust с функциональным паритетом DefStudio Telegraph, использующая teloxide-core вместо повторной реализации Telegram Bot API.
+> Самостоятельная Rust-библиотека интеграции Telegram с Laravel Rust, использующая teloxide-core вместо повторной реализации Telegram Bot API.
 
 ## Целевая область
 
-Базовый эталон — DefStudio Telegraph v1.73.0, revision `805168482dd754126d89eefb2ee4c397aaa3a63b` (локально установленный upstream, composer.lock и исходники vendor/defstudio/telegraph). Это зафиксированная версия для сравнения, не утверждение о последнем релизе upstream. Исходная реализация SP используется только как историческая проверка M0; дальнейший roadmap не зависит от бизнес-логики SP.
-
-Паритет означает достижимые сценарии, корректные запросы и результаты, а не идентичность PHP-синтаксиса, Facade, reflection, DTO и magic methods. Нативные типы, builders, Result, async, ORM, контейнер, команды, очереди и тестовые механизмы Rust предпочтительнее буквального порта. SDK escape hatch не считается реализацией удобного Telegraph API сам по себе.
+Собственный типизированный API, удобные builders и нативная интеграция с Laravel Rust. Сторонние реализации используются как источник идей, а не обязательный контракт совместимости. Поддерживаемые возможности определены roadmap и публичной документацией.
 
 ## Milestones
 
@@ -14,11 +12,11 @@
 
 - [x] **M1 — Message & attachment API** — завершить обычные операции сообщений и вложений: MarkdownV2, silent/protected, previews, reply, edit text/caption/media, batch deletion, forwarding/copy/pin, thread/business scope; voice/audio/video/video note/animation, albums, location/contact/venue/dice, thumbnails и загрузка из поддерживаемых SDK источников. Приёмка: typed fluent API, проверенные payload/multipart и ошибки, отсутствие регрессий M0. Не создавать альтернативный HTTP transport.
 
-- [ ] **M2 — Keyboards & interactive controls** — inline и reply builders, rows/chunk, изменение и удаление кнопок, URL/action/params, WebApp/login/inline switch/copy text/style при поддержке SDK, запрос контакта/геолокации/poll/quiz, force reply и настройки reply keyboard; keyboard replacement/deletion и callback answer. Приёмка: round-trip markup, безопасная кодировка callback data и лимиты Telegram, тесты совместимости существующих сообщений.
+- [x] **M2 — Keyboards & interactive controls** — inline и reply builders, rows/chunk, изменение и удаление кнопок, URL/action/params, WebApp/login/inline switch/copy text/style перенесён в M6, запрос контакта/геолокации/poll/quiz, force reply и настройки reply keyboard; keyboard replacement/deletion и callback answer. Приёмка: round-trip markup, безопасная кодировка callback data и лимиты Telegram, тесты совместимости существующих сообщений.
 
 - [x] **M3 — Inbound updates & handlers** — удобный слой обработчиков команд, callback actions и typed events поверх существующего WebhookContext и Laravel routing/DI. Обработать сообщения, edited/channel/business updates, реакции, poll, membership, join requests, inline queries и payment events в пределах SDK. Настраиваемые unknown chat/command/action и error policies, извлечение аргументов, корректная адресация и auth hooks; webhook registration/debug/allowed updates, webhook reply и polling с явным конфликтом webhook. Приёмка: сценарии маршрутизации, malformed/unknown/replay/auth tests, без dynamic PHP method invocation и обязательного durable state; прикладная авторизация остаётся у потребителя.
 
-- [ ] **M4 — Bot, chat & community management** — bot/chat info, profile photos, registered commands, menu info, title/description/photo, reactions, leave, forum topics, invite links, members/admins, ban/restrict/promote/demote и permissions, join request moderation. Приёмка: bot/chat/thread scopes и typed privileges, тесты wire contracts; не дублировать SDK enums/DTO.
+- [x] **M4 — Bot, chat & community management** — bot/chat info, profile photos, registered commands, menu info, title/description/photo, reactions, leave, forum topics, invite links, members/admins, ban/restrict/promote/demote и permissions, join request moderation. Приёмка: bot/chat/thread scopes и typed privileges, тесты wire contracts; не дублировать SDK enums/DTO. Direct-message admin permission перенесено в M6.
 
 - [ ] **M5 — Files & persistence ergonomics** — file info/download/store, безопасная работа с local bytes/path и filenames, scoped bot/chat/user state, удобные модели и регистрация чатов. Оценить нативные Laravel filesystem/cache APIs вместо копирования PHP StorageDriver; определить поддерживаемые backend и lifecycle явно. Приёмка: изоляция bot/chat/user, безопасные пути, отсутствие утечки credentials, fresh/legacy DB tests; изменения схемы только после согласования, no automatic migrations on existing DB.
 
@@ -26,7 +24,7 @@
 
 - [ ] **M7 — Laravel package ergonomics & testing** — нативные команды создания bot/chat, установки/удаления/debug webhook, configurable providers/handlers, notifications и queued dispatch с безопасным resolving credentials, test fakes/assertions для requests/files/keyboards/polls/webhooks и documented extension points. Приёмка: installable example app, command/DI integration, изолированные PostgreSQL и Redis worker сценарии при наличии соответствующего драйвера; никакого дублирования framework facilities и обязательного retry engine.
 
-- [ ] **M8 — Parity audit & stable release** — закрыть матрицу upstream v1.73.0 по каждому публичному capability: native wrapper, native equivalent, deliberately SDK-only, deferred/unsupported с причиной. Сверить DTO/handler variants, реальное покрытие API и примеры миграции с PHP; публичный rustdoc/README на английском, installation/upgrade guide, package archive check, semver и стабильность контрактов. Приёмка: все целевые возможности доказаны тестами либо явно исключены с согласованным обоснованием; реальные Telegram smoke tests только с отдельным тестовым ботом и разрешением. Решение о 1.0 после аудита, не заранее.
+- [ ] **M8 — API audit & stable release** — аудит собственного публичного API, заявленных возможностей, безопасности, документации и упаковки. Приёмка: подтверждение тестами, явные ограничения, semver и стабильные контракты. Live Telegram smoke tests только с отдельным тестовым ботом и разрешением. Решение о 1.0 после аудита.
 
 ## Общие gates
 
@@ -40,9 +38,12 @@
 
 | Milestone | Дата |
 |---|---|
-| M0 — Foundation / StreamsPanel MVP | 2026-12-03 |
+| M0 — Foundation | 2026-12-03 |
 | M1 — Message & attachment API | 2026-12-03 |
+| M2 — Keyboards & interactive controls | 2026-12-03 |
+| M3 — Inbound updates & handlers | 2026-12-03 |
+| M4 — Bot, chat & community management | 2026-12-03 |
 
 ## Next
 
-M3 implemented; full local gate passed. Re-review before commit. Next M4 — Bot, chat & community management (Tasks 18–22). M2 Task 12 still blocked by SDK style support.
+Release 0.2.0: publish after clean package verification. Next development milestone: M5 — Files & persistence ergonomics. M6 Task 30 revisits button styles and direct-message administrator permission. 22/42 tasks complete under the agreed scope.

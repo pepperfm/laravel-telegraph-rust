@@ -1,6 +1,8 @@
-# DefStudio Telegraph compatibility inventory
+# Implementation inventory and SDK capability notes
 
-Reference: DefStudio Telegraph v1.73.0, revision `805168482dd754126d89eefb2ee4c397aaa3a63b` (Composer lock and installed source checked). This is a pinned comparison baseline, not a claim about the latest version. Rust baseline: 0.1.0, teloxide-core 0.13.0, Laravel Rust and laravel-rust-queue 0.1.4.
+Historical research reference: DefStudio Telegraph v1.73.0, revision `805168482dd754126d89eefb2ee4c397aaa3a63b` (Composer lock and installed source checked). This is a pinned comparison baseline, not a claim about the latest version. Rust baseline: 0.1.0, teloxide-core 0.13.0, Laravel Rust and laravel-rust-queue 0.1.4.
+
+Historical implementation evidence, not a public compatibility contract. The latest entries supersede earlier milestone statuses.
 
 ## Status and evidence
 
@@ -402,3 +404,22 @@ M3 full local gate: 55 unit/integration tests including 3 isolated PostgreSQL te
 M3 review fixes: invalid/known undecodable polling updates fail the batch and registry dispatch; valid unknown event envelopes retain SDK Error with distinct UnknownEvent fallback. SDK deserialization unwind is caught while polling the request future (no spawned task, no new dependency, no change to global panic hook). Webhook sender_chat() distinguishes the chat actor from conversation and native user placeholder; original Business wire fields are deserialized with duplicate detection, while already-collapsed SDK polling JSON cannot restore duplicates. Regression coverage in tests/inbound.rs and tests/polling.rs.
 
 M3 review-fix gate: 60 unit/integration tests (including 3 isolated PostgreSQL), 2 compile-fail doctests, external consumer and full local gate passed. No live Telegram calls, no dependency or schema changes.
+
+## M4 supported management subset
+
+| Upstream capability | Rust entry point / evidence |
+|---|---|
+| botInfo, registered commands, registration/unregistration | Telegraph::get_me, set_commands/get_commands/delete_commands, native BotCommandScope/language; tests/management.rs |
+| userProfilePhotos, chatInfo, chatMemberCount, menu get/set | user_profile_photos offset/limit, Chat::info/member_count, default/private menu methods; exact native JSON and typed responses |
+| setTitle/setDescription/setChatPhoto/leaveChat | Chat::set_title/set_description/set_photo/set_photo_file/leave; Unicode bounds, checked local multipart |
+| setMessageReaction/reactWithEmoji/reactWithCustomEmoji | native ReactionType, clear via empty list, reject multiple or paid bot reactions; wire tests |
+| forum create/edit/close/reopen/delete | native ThreadId, name/icon validation and native results; wire tests |
+| generate primary/create/edit/revoke invite | export_invite_link/create_invite_link/edit_invite_link/revoke_invite_link; expiry/name/member limit/join options; native ChatInviteLink; error redaction |
+| membership/admin/permissions | member, administrators, ban/unban/restrict/promote/demote/set_permissions/approve/decline; explicit false/omission, independent permissions, temporary duration validation |
+| deleteChatPhoto | Implemented: Chat::delete_photo recovers only a strict successful boolean response from native SDK InvalidJson. No retries. |
+| can_manage_direct_messages | Deferred to M6 Task 30; SDK field unavailable. Demotion verifies resulting identity and status. |
+| Invite date clearing | edit_invite_link(link).expire_at(0) serializes explicit Unix epoch zero. Other date setters reject zero. |
+
+M4 review fixes: verify member identity and resulting status after demotion; reject invalid command scopes; deduplicate native timestamp conversion. Photo deletion and invite expiration clearing use the existing SDK transport and payloads. Button styles and direct-message admin permissions are deferred to M6 Task 30.
+
+Release 0.2.0 preparation: M2 and M4 completed under agreed standalone API scope. Full gate PASS: 71 unit/integration tests, 2 compile-fail doctests, 3 isolated PG scenarios, external consumer, fmt/check/clippy/build/diff. SDK gaps deferred to M6 Task 30. Package file list verified, publication pending.

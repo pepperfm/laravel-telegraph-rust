@@ -37,3 +37,4 @@
 
 - src/callback.rs — legacy callback codec; src/keyboard.rs — native keyboard builders and markup validation; tests/keyboards.rs and tests/keyboard_transport.rs — layout and HTTP contracts.
 - src/handler.rs — registry; src/inbound.rs — authenticated bounded decoding; src/polling.rs — native webhook lifecycle and polling. tests/inbound.rs, tests/laravel.rs, tests/polling.rs cover contracts.
+- src/bot.rs, src/chat_management.rs, src/members.rs — M4 management; tests/management.rs checks native wire contracts and known SDK gap.

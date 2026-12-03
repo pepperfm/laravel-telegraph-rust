@@ -55,3 +55,7 @@ M2 keyboard layout groups distinguish explicit rows from consecutive weighted ad
 M3: src/handler.rs — typed registry and explicit event handlers; inbound.rs — authenticated bounded route and strict decoder, narrow SDK business ID compatibility; polling.rs — native lifecycle and one-batch polling, caller-owned offset/deadline. No new transport, global worker, durable replay state or schema changes.
 
 M3 review: polling rejects known malformed batches and contains SDK unwinds at the request-future boundary. Registry acknowledges only valid unknown SDK Error envelopes, with UnknownEvent fallback. Inbound sender_chat() preserves anonymous chat identity; typed private Business wire decoder detects duplicate fields before native conversion. No separate transport or global panic hook.
+
+M4: src/bot.rs — bot commands/info and menu/profile reads; src/chat_management.rs — chat settings, reactions, forum topics and invite links; src/members.rs — membership and permissions. Existing request.rs owns setters, native SDK types and sanitized errors. No custom transport or duplicated Telegram DTOs. deleteChatPhoto return mismatch and direct-message admin flag remain SDK gaps.
+
+M4 review: verified two-request demotion; delete_photo recovers only a strict successful boolean result from native SDK; shared timestamp conversion, explicit edit expiry zero.
