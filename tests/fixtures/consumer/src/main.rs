@@ -102,3 +102,34 @@ async fn m2_api(bot: Telegraph) -> laravel_telegraph::OperationResult<()> {
     let _ = CallbackData::decode("action:go;id:42")?;
     Ok(())
 }
+
+#[allow(dead_code)]
+async fn m3_api(bot: Telegraph, url: url::Url) -> Result<(), Box<dyn std::error::Error>> {
+    use laravel_telegraph::{AllowedUpdate, HandlerRegistry, PreCheckoutQueryId};
+    let mut registry = HandlerRegistry::new();
+    registry.bot_username(41, "test_bot")?;
+    registry.on_command("start", |ctx, args| async move {
+        let _ = (ctx.update.id, args);
+        Ok(())
+    })?;
+    registry.on_action("go", |ctx, data| async move {
+        let _ = (ctx.chat(), data.get("id"));
+        Ok(())
+    })?;
+    registry.on_poll(|_, poll| async move {
+        let _ = poll.id;
+        Ok(())
+    })?;
+    let _ = TelegraphServiceProvider::new().with_registry(registry);
+    bot.set_webhook(url, "fixture-secret")?
+        .allowed_updates([AllowedUpdate::Message])
+        .send()
+        .await?;
+    let _ = bot.webhook_info().send().await?;
+    bot.delete_webhook_request().drop_pending_updates(false).send().await?;
+    let _ = bot.poll_updates().offset(1).limit(10).timeout(0).send().await?;
+    bot.answer_pre_checkout(PreCheckoutQueryId("fixture".into()), true)
+        .send()
+        .await?;
+    Ok(())
+}

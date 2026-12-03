@@ -174,3 +174,60 @@ async fn send_choices(bot: &Telegraph) -> OperationResult<()> {
 Use `chat.replace_keyboard(message_id, markup)` / `chat.delete_keyboard(message_id)` or the equivalents on `bot.inline_message(inline_id)` for previously sent inline markup. `bot.answer_callback(CallbackQueryId(id))` supports text, alert, URL and cache time without requiring a message ID. Payment/game buttons are rejected by ordinary send/edit operations before HTTP; dedicated endpoint support belongs to M6.
 
 Button style is not exposed: the pinned and current published teloxide-core 0.13.0 has no style field. Full M2 parity remains open until an SDK-supported implementation or an explicitly approved exclusion is available.
+
+## Inbound handlers, webhook lifecycle and polling
+
+Build a registry and register it in the Laravel provider:
+
+```rust
+use laravel_telegraph::{HandlerRegistry, InvalidRequest, TelegraphServiceProvider};
+
+fn provider() -> Result<TelegraphServiceProvider, InvalidRequest> {
+    let mut registry = HandlerRegistry::new();
+    registry.bot_username(41, "example_bot")?;
+    registry.on_command("start", |ctx, arguments| async move {
+        let _ = (ctx.update.id, arguments);
+        Ok(())
+    })?;
+    registry.on_action("subscribe", |ctx, data| async move {
+        let _ = (ctx.bot.id, data.get("id"));
+        Ok(())
+    })?;
+    registry.on_message(|ctx, message| async move {
+        let _ = (ctx.sender(), message.text());
+        Ok(())
+    })?;
+    registry.fallback(|ctx, reason| async move {
+        let _ = (ctx.update.id, reason);
+        Ok(())
+    })?;
+    Ok(TelegraphServiceProvider::new().with_registry(registry))
+}
+```
+
+All 23 SDK event variants have explicit native handlers. Registered commands and strict legacy callback actions take priority over native event handlers, then the optional fallback; unhandled updates are acknowledged by default. Wrong-target commands never invoke the registered command handler, but can reach the ordinary message handler/fallback. Raw callback handlers receive non-legacy data and inline callbacks without a chat. Registration rejects duplicate/invalid names. User authorization, domain errors and replay/idempotency are application responsibilities; handler errors are propagated, not automatically retried. The stored bot ID and Telegram sender/chat identities are distinct. sender() returns the SDK's user field, which may be a compatibility placeholder. Check sender_chat() for the actual chat actor in messages, anonymous reactions and poll answers; chat() is the conversation, and callback senders are not the authors of the original message. The registry uses the same Laravel request scope as `with_webhook`.
+
+The provider keeps the existing POST route and secret configuration. Its internal handler checks a single secret header before reading the bounded body, then validates the JSON envelope before bot lookup/dispatch. The local cap is 2 MiB; Laravel's outer LimitBody/proxy limits may reject earlier. Malformed known updates (including duplicate envelope keys) return 400, an oversized request 413, wrong/missing secret 404, and valid unknown event types 204 without a database lookup, as before. Known updates for a missing bot return 404. The public legacy Bytes handler remains callable and applies the same validation after extraction. `decode_update` is a bounded parser, not authentication.
+
+```rust
+# use laravel_telegraph::{AllowedUpdate, OperationResult, Telegraph};
+# async fn example(bot: &Telegraph, url: url::Url, secret: &str) -> OperationResult<()> {
+bot.set_webhook(url, secret)?
+    .allowed_updates([AllowedUpdate::Message, AllowedUpdate::CallbackQuery])
+    .max_connections(20)
+    .drop_pending_updates(false)
+    .send().await?;
+let info = bot.webhook_info().send().await?;
+if info.url.is_some() {
+    bot.delete_webhook_request().drop_pending_updates(false).send().await?;
+}
+let batch = bot.poll_updates().offset(1).limit(100).timeout(12).send().await?;
+# let _ = batch;
+# Ok(()) }
+```
+
+The previous `register_webhook` and `delete_webhook` methods retain their signatures. The new registration builder supports certificate uploads, IP address, connection count and explicit pending-update disposal. `answer_callback` and `answer_pre_checkout` are outbound Bot API methods (not synchronous webhook response payloads).
+
+Polling returns one batch in SDK order, checks webhook info first and never removes a webhook itself; Telegram handles races after the preflight. Offset is supplied by the caller; a higher offset acknowledges prior updates, and negative offsets explicitly discard older queued updates. Advance only after successful application processing, using checked conversion to i32 for the next offset. Cancellation is dropping the future; no global loop or durable state. The standard SDK client has a 17-second deadline; this adapter reserves five seconds, so its long poll timeout is at most 12 seconds. For a caller-created Bot, long polling requires `with_polling_http_timeout` declaring the actual configured total deadline (it does not reconfigure the client). Short polling can work without that declaration. No timeout is silently clamped.
+
+SDK 0.13 quirks: deleted business message integer IDs are converted to native MessageId values, including recovery from retained raw polling error events. The webhook compatibility parser rejects duplicate known fields directly from the original JSON. Polling receives the SDK's already-parsed error value, so duplicates collapsed by the SDK cannot be recovered. Malformed reactions/poll answers without an actor are guarded before webhook deserialization; an unwind during native polling is contained and mapped to a sanitized InvalidResponse. The existing process panic hook may still run; panic=abort builds cannot catch unwinds. Known undecodable updates or ambiguous retained error envelopes fail the whole polling batch; no offset is advanced by the library. Unknown well-formed error envelopes remain available as native UpdateKind::Error, and the registry uses UnknownEvent for fallback or acknowledges them when no fallback is registered. For manual investigation of a malformed batch, the native SDK remains available; any deliberate skip/offset advance is an application decision. No live Telegram integration was performed.

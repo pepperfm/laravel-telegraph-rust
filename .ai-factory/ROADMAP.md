@@ -16,7 +16,7 @@
 
 - [ ] **M2 — Keyboards & interactive controls** — inline и reply builders, rows/chunk, изменение и удаление кнопок, URL/action/params, WebApp/login/inline switch/copy text/style при поддержке SDK, запрос контакта/геолокации/poll/quiz, force reply и настройки reply keyboard; keyboard replacement/deletion и callback answer. Приёмка: round-trip markup, безопасная кодировка callback data и лимиты Telegram, тесты совместимости существующих сообщений.
 
-- [ ] **M3 — Inbound updates & handlers** — удобный слой обработчиков команд, callback actions и typed events поверх существующего WebhookContext и Laravel routing/DI. Обработать сообщения, edited/channel/business updates, реакции, poll, membership, join requests, inline queries и payment events в пределах SDK. Настраиваемые unknown chat/command/action и error policies, извлечение аргументов, корректная адресация и auth hooks; webhook registration/debug/allowed updates, webhook reply и polling с явным конфликтом webhook. Приёмка: сценарии маршрутизации, malformed/unknown/replay/auth tests, без dynamic PHP method invocation и обязательного durable state; прикладная авторизация остаётся у потребителя.
+- [x] **M3 — Inbound updates & handlers** — удобный слой обработчиков команд, callback actions и typed events поверх существующего WebhookContext и Laravel routing/DI. Обработать сообщения, edited/channel/business updates, реакции, poll, membership, join requests, inline queries и payment events в пределах SDK. Настраиваемые unknown chat/command/action и error policies, извлечение аргументов, корректная адресация и auth hooks; webhook registration/debug/allowed updates, webhook reply и polling с явным конфликтом webhook. Приёмка: сценарии маршрутизации, malformed/unknown/replay/auth tests, без dynamic PHP method invocation и обязательного durable state; прикладная авторизация остаётся у потребителя.
 
 - [ ] **M4 — Bot, chat & community management** — bot/chat info, profile photos, registered commands, menu info, title/description/photo, reactions, leave, forum topics, invite links, members/admins, ban/restrict/promote/demote и permissions, join request moderation. Приёмка: bot/chat/thread scopes и typed privileges, тесты wire contracts; не дублировать SDK enums/DTO.
 
@@ -45,4 +45,4 @@
 
 ## Next
 
-M2 supported subset (Tasks 9–11) implemented; full local gate passed. Re-review before commit. Task 12 and full M2 remain open because teloxide-core 0.13.0 does not support button styles. M3 independent tasks may proceed after approval, without marking M2 fully complete.
+M3 implemented; full local gate passed. Re-review before commit. Next M4 — Bot, chat & community management (Tasks 18–22). M2 Task 12 still blocked by SDK style support.

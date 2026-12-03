@@ -72,6 +72,14 @@ impl TelegraphServiceProvider {
         Self::default()
     }
 
+    pub fn with_registry(self, registry: crate::HandlerRegistry) -> Self {
+        let registry = Arc::new(registry);
+        self.with_webhook(move |context| {
+            let registry = Arc::clone(&registry);
+            async move { registry.dispatch(context).await }
+        })
+    }
+
     /// The application owns command authorization, unknown-chat policy and domain behavior.
     pub fn with_webhook<F, Fut>(mut self, handler: F) -> Self
     where
@@ -98,7 +106,7 @@ impl ServiceProvider for TelegraphServiceProvider {
                 async move { Ok(handler) }
             });
             app.routing().api(|route| {
-                route.post("/telegraph/{bot_id}/webhook", crate::receive_webhook);
+                route.post("/telegraph/{bot_id}/webhook", crate::inbound::receive_bounded_webhook);
             });
         }
     }

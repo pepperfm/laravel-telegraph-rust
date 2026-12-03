@@ -36,3 +36,4 @@
 - src/request.rs — typed SDK request wrapper; src/operations.rs — message operations; src/attachments.rs — media; src/edit.rs — edits; src/attachment_limits.rs — checked local file policy (imagesize); tests/m1.rs — wire contracts.
 
 - src/callback.rs — legacy callback codec; src/keyboard.rs — native keyboard builders and markup validation; tests/keyboards.rs and tests/keyboard_transport.rs — layout and HTTP contracts.
+- src/handler.rs — registry; src/inbound.rs — authenticated bounded decoding; src/polling.rs — native webhook lifecycle and polling. tests/inbound.rs, tests/laravel.rs, tests/polling.rs cover contracts.

@@ -54,6 +54,7 @@ impl TelegraphBot {
             bot = bot.set_api_url(url.clone());
         }
         Ok(Telegraph::from_bot(bot)
+            .with_polling_http_timeout(std::time::Duration::from_secs(17))
             .default_parse_mode(settings.default_parse_mode)
             .with_attachment_limits(settings.attachment_limits.clone()))
     }

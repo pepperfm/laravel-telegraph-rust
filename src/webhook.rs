@@ -10,7 +10,7 @@ pub fn parse_command<'a>(text: &'a str, bot_username: &str) -> Option<Command<'a
     let text = text.strip_prefix('/')?;
     let (head, arguments) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
     let name = match head.split_once('@') {
-        Some((name, username)) if username.eq_ignore_ascii_case(bot_username) => name,
+        Some((name, username)) if !username.is_empty() && username.eq_ignore_ascii_case(bot_username) => name,
         Some(_) => return None,
         None => head,
     };

@@ -118,3 +118,130 @@ async fn postgres_models_and_authenticated_webhook(app: Application) -> laravel:
     assert_eq!(TelegraphChat::find(42).await?.unwrap().name, "handled");
     Ok(())
 }
+
+#[laravel::test(app = app_without_database)]
+async fn duplicate_envelopes_and_bounded_body_are_rejected(app: Application) {
+    for payload in [
+        r#"{"update_id":1,"update_id":2,"future_event":{}}"#,
+        r#"{"update_id":1,"future_event":{},"future_event":{}}"#,
+        r#"{"update_id":1,"message":{},"message":{}}"#,
+        r#"{"update_id":0,"future_event":{}}"#,
+        r#"{"update_id":4294967296,"future_event":{}}"#,
+        r#"{"update_id":1,"poll_answer":{"poll_id":"p","option_ids":[]}}"#,
+        r#"{"update_id":1,"message_reaction":{"chat":{"id":123,"type":"private","first_name":"T"},"message_id":1,"date":1700000000,"old_reaction":[],"new_reaction":[]}}"#,
+    ] {
+        app.post("/api/telegraph/41/webhook")
+            .header("x-telegram-bot-api-secret-token", "test-secret")
+            .body(payload)
+            .await
+            .assert_status(400);
+    }
+    app.post("/api/telegraph/41/webhook")
+        .header("x-telegram-bot-api-secret-token", "test-secret")
+        .body("x".repeat(2 * 1024 * 1024 + 1))
+        .await
+        .assert_status(413);
+    app.post("/api/telegraph/41/webhook")
+        .header("x-telegram-bot-api-secret-token", "wrong")
+        .body("x".repeat(2 * 1024 * 1024 + 1))
+        .await
+        .assert_status(413); // Laravel's outer LimitBody may reject before routing.
+}
+
+fn registry_postgres_app() -> Application {
+    use laravel_telegraph::HandlerRegistry;
+    let url =
+        std::env::var("TELEGRAPH_TEST_DATABASE_URL").expect("Provide an explicitly isolated PostgreSQL test database");
+    let mut registry = HandlerRegistry::new();
+    registry.bot_username(41, "first_bot").unwrap();
+    registry.bot_username(42, "second_bot").unwrap();
+    registry
+        .on_command("start", |ctx, args| async move {
+            if args == "fail" {
+                return Err(laravel::abort(409));
+            }
+            let bot = ctx.bot.id;
+            db::query!("UPDATE telegraph_chats SET name = name || '-handled' WHERE telegraph_bot_id = {bot}")
+                .statement()
+                .await?;
+            Ok(())
+        })
+        .unwrap();
+    registry
+        .on_action("go", |ctx, data| async move {
+            assert!(ctx.chat().is_none());
+            assert_eq!(data.get("id"), Some("42"));
+            let bot = ctx.bot.id;
+            db::query!("UPDATE telegraph_chats SET name = name || '-inline' WHERE telegraph_bot_id = {bot}")
+                .statement()
+                .await?;
+            Ok(())
+        })
+        .unwrap();
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_providers(|providers| {
+            providers.add(TelegraphServiceProvider::new().with_registry(registry));
+        })
+        .with_config(|config, _| {
+            let config = config.section_mut::<TelegraphConfig>();
+            config.install_migrations = true;
+            config.set_webhook_secret(41, "first-fixture");
+            config.set_webhook_secret(42, "second-fixture");
+            config.set_webhook_secret(99, "missing-fixture");
+        })
+        .with_env("DB_CONNECTION", "pgsql")
+        .with_env("DATABASE_URL", url)
+        .refresh_database()
+        .create()
+}
+
+#[laravel::test(app = registry_postgres_app)]
+#[ignore = "requires an isolated PostgreSQL server; set TELEGRAPH_TEST_DATABASE_URL"]
+async fn registry_webhook_multi_bot_routing_and_replay(app: Application) -> laravel::Result<()> {
+    db::query!(
+        "INSERT INTO telegraph_bots (id, token, name) VALUES (41, '123:FIRST', 'First'), (42, '456:SECOND', 'Second')"
+    )
+    .statement()
+    .await?;
+    db::query!("INSERT INTO telegraph_chats (id, chat_id, name, type, telegraph_bot_id) VALUES (51, '123', 'first', 'private', 41), (52, '123', 'second', 'private', 42)").statement().await?;
+    let payload = json!({"update_id":1,"message":{"message_id":7,"date":1700000000,"chat":{"id":123,"type":"private","first_name":"Test"},"text":"/start@first_bot"}});
+    app.post("/api/telegraph/41/webhook")
+        .header("x-telegram-bot-api-secret-token", "second-fixture")
+        .json(payload.clone())
+        .await
+        .assert_status(404);
+    app.post("/api/telegraph/99/webhook")
+        .header("x-telegram-bot-api-secret-token", "missing-fixture")
+        .json(payload.clone())
+        .await
+        .assert_status(404);
+    app.post("/api/telegraph/42/webhook")
+        .header("x-telegram-bot-api-secret-token", "second-fixture")
+        .json(payload.clone())
+        .await
+        .assert_no_content();
+    for _ in 0..2 {
+        app.post("/api/telegraph/41/webhook")
+            .header("x-telegram-bot-api-secret-token", "first-fixture")
+            .json(payload.clone())
+            .await
+            .assert_no_content();
+    }
+    let cb = json!({"update_id":2,"callback_query":{"id":"cb","from":{"id":123,"is_bot":false,"first_name":"Test"},"inline_message_id":"inline","chat_instance":"instance","data":"action:go;id:42"}});
+    app.post("/api/telegraph/42/webhook")
+        .header("x-telegram-bot-api-secret-token", "second-fixture")
+        .json(cb)
+        .await
+        .assert_no_content();
+    assert_eq!(TelegraphChat::find(51).await?.unwrap().name, "first-handled-handled");
+    assert_eq!(TelegraphChat::find(52).await?.unwrap().name, "second-inline");
+    let mut fail = payload;
+    fail["message"]["text"] = json!("/start fail");
+    app.post("/api/telegraph/41/webhook")
+        .header("x-telegram-bot-api-secret-token", "first-fixture")
+        .json(fail)
+        .await
+        .assert_status(409);
+    Ok(())
+}

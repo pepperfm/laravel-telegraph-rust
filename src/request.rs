@@ -335,3 +335,40 @@ impl PendingRequest<JsonRequest<CopyMessage>> {
         })
     }
 }
+
+impl PendingRequest<MultipartRequest<SetWebhook>> {
+    pub fn certificate(mut self, file: InputFile) -> Self {
+        self.0 = self.0.certificate(file);
+        self
+    }
+    pub fn ip_address(mut self, ip: std::net::IpAddr) -> Self {
+        self.0 = self.0.ip_address(ip.to_string());
+        self
+    }
+    pub fn max_connections(mut self, count: u8) -> Self {
+        self.0 = self.0.max_connections(count);
+        self
+    }
+    pub fn allowed_updates(mut self, updates: impl IntoIterator<Item = AllowedUpdate>) -> Self {
+        self.0 = self.0.allowed_updates(updates);
+        self
+    }
+    pub fn drop_pending_updates(mut self, drop: bool) -> Self {
+        self.0 = self.0.drop_pending_updates(drop);
+        self
+    }
+}
+
+impl PendingRequest<JsonRequest<DeleteWebhook>> {
+    pub fn drop_pending_updates(mut self, drop: bool) -> Self {
+        self.0 = self.0.drop_pending_updates(drop);
+        self
+    }
+}
+
+impl PendingRequest<JsonRequest<AnswerPreCheckoutQuery>> {
+    pub fn error_message(mut self, message: impl Into<String>) -> Self {
+        self.0 = self.0.error_message(message);
+        self
+    }
+}

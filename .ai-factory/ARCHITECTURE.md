@@ -51,3 +51,7 @@ Unit-тесты для команд и классификации; Wiremock дл
 M2: src/callback.rs — strict legacy action codec; src/keyboard.rs — native markup builders, layout and validation; existing request/message/edit modules handle transport and callback answers. No separate Telegram client or DTO layer. Button style remains an SDK gap.
 
 M2 keyboard layout groups distinguish explicit rows from consecutive weighted additions; default row widths use exact integer ratios. Request constructors assign final validation; setters only change the typed SDK payload. Special payment/game buttons are rejected on current ordinary message operations; dedicated endpoint handling is deferred to M6.
+
+M3: src/handler.rs — typed registry and explicit event handlers; inbound.rs — authenticated bounded route and strict decoder, narrow SDK business ID compatibility; polling.rs — native lifecycle and one-batch polling, caller-owned offset/deadline. No new transport, global worker, durable replay state or schema changes.
+
+M3 review: polling rejects known malformed batches and contains SDK unwinds at the request-future boundary. Registry acknowledges only valid unknown SDK Error envelopes, with UnknownEvent fallback. Inbound sender_chat() preserves anonymous chat identity; typed private Business wire decoder detects duplicate fields before native conversion. No separate transport or global panic hook.

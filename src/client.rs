@@ -16,11 +16,12 @@ pub struct Telegraph {
     pub(crate) bot: Bot,
     pub(crate) parse_mode: Option<ParseMode>,
     attachment_limits: AttachmentLimits,
+    pub(crate) polling_http_timeout: Option<std::time::Duration>,
 }
 
 impl Telegraph {
     pub fn new(token: impl Into<String>) -> Self {
-        Self::from_bot(Bot::new(token))
+        Self::from_bot(Bot::new(token)).with_polling_http_timeout(std::time::Duration::from_secs(17))
     }
 
     pub fn from_bot(bot: Bot) -> Self {
@@ -28,6 +29,7 @@ impl Telegraph {
             bot,
             parse_mode: Some(ParseMode::Html),
             attachment_limits: AttachmentLimits::default(),
+            polling_http_timeout: None,
         }
     }
 

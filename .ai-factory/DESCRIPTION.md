@@ -33,3 +33,5 @@ M1 реализован локально: typed PendingRequest, расширен
 M1 review: добавлена согласованная зависимость imagesize 0.15.0 для автоматической проверки размеров локальных изображений. Checked *_file API использует AttachmentLimits; raw InputFile остаётся SDK escape hatch.
 
 M2 supported subset implemented locally: native keyboard builders and markup, strict legacy CallbackData codec, callback answers. Style support blocked by SDK; M2 not fully complete.
+
+M3 implemented: explicit handler registry, 23 native update types, strict webhook parsing, webhook lifecycle and native single-batch polling. Full gate passed; M2 style capability remains blocked.

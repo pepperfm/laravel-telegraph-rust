@@ -69,7 +69,7 @@ def main():
                 url = f"postgres://telegraph_test@127.0.0.1:{port}/{database}"
                 env["TELEGRAPH_TEST_DATABASE_URL"] = url
                 env["DATABASE_URL"] = url
-                run("cargo", "test", "--locked", "--test", target, "--", "--ignored", env=env, cwd=project)
+                run("cargo", "test", "--locked", "--test", target, "--", "--ignored", "--test-threads=1", env=env, cwd=project)
         finally:
             if (data / "postmaster.pid").exists():
                 run("pg_ctl", "-D", str(data), "-m", "fast", "-w", "stop",

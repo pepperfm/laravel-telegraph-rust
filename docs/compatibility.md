@@ -384,3 +384,21 @@ M2 supported-subset gate: 42 unit/integration tests including both isolated Post
 M2 review fixes: consecutive buttons() additions and replacement widths corrected for both keyboard builders; ordinary send/edit paths reject Pay/CallbackGame, dedicated support remains M6. Final reply/markup validation assigned at request construction, setters only update payload. Callback answer tests cover absent text, URL, explicit false/zero, empty ID and Unicode length boundaries.
 
 M2 review-fix gate: 45 unit/integration tests, 2 compile-fail doctests, independent consumer and complete local quality gate passed. No dependency changes or live Telegram requests.
+
+## M3 inbound and polling implementation
+
+| Capability | Rust entry point / evidence |
+|---|---|
+| WebhookHandler command/action dispatch | HandlerRegistry, explicit registration, bot username scoped by stored ID, CallbackData, native fallback; tests/inbound.rs |
+| Native TelegramUpdate events | All 23 SDK variants registered and dispatched from representative wire fixtures; service message fixtures (join/leave/migration), inline callbacks without chat, anonymous actors; tests/inbound.rs |
+| Authenticated route | Existing POST route, legacy with_webhook and new with_registry, one secret header, 2 MiB cap, duplicate envelope rejection and malformed/unknown status policy; tests/laravel.rs including isolated two-bot/replay/error case |
+| InteractsWithWebhooks | set_webhook / webhook_info / delete_webhook_request, native certificate/IP/options, no implicit drop, old methods retained; tests/polling.rs |
+| replyWebhook / pre-checkout | Outbound answer_callback from M2 and answer_pre_checkout; native string IDs, optional/error fields, tests/polling.rs. No claim of synchronous webhook response methods |
+| botUpdates / polling | PollRequest uses native getUpdates, checks active webhook first, explicit offset/limit/timeout/allowed updates, declared SDK HTTP deadline with 5s margin, no automatic deletion/ack/retry; tests/polling.rs |
+| SDK incompatibilities | Native BusinessMessagesDeleted conversion from integer IDs on webhook and retained raw Error polling values; missing actor/voter guarded on webhook; tests/inbound.rs, tests/laravel.rs, tests/polling.rs. Native polling future unwinds are contained and mapped to InvalidResponse (panic=abort cannot be caught). |
+
+M3 full local gate: 55 unit/integration tests including 3 isolated PostgreSQL tests, 2 compile-fail doctests, external consumer with old and new APIs, fmt/check/strict and additional Clippy/build/diff passed. No live Telegram, no dependencies/schema changes, no runtime logging added. Registry fallback defaults to acknowledgement; handler errors propagate. Application owns authorization, state, offset and idempotency. Explicit body cap applies within adapter; outer Laravel LimitBody may reject before route. M2 Task 12 still open for style support.
+
+M3 review fixes: invalid/known undecodable polling updates fail the batch and registry dispatch; valid unknown event envelopes retain SDK Error with distinct UnknownEvent fallback. SDK deserialization unwind is caught while polling the request future (no spawned task, no new dependency, no change to global panic hook). Webhook sender_chat() distinguishes the chat actor from conversation and native user placeholder; original Business wire fields are deserialized with duplicate detection, while already-collapsed SDK polling JSON cannot restore duplicates. Regression coverage in tests/inbound.rs and tests/polling.rs.
+
+M3 review-fix gate: 60 unit/integration tests (including 3 isolated PostgreSQL), 2 compile-fail doctests, external consumer and full local gate passed. No live Telegram calls, no dependency or schema changes.
