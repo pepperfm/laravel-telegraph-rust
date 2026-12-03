@@ -73,4 +73,4 @@ TELEGRAPH_TEST_DATABASE_URL=postgres://.../telegraph_fresh cargo test --test lar
 TELEGRAPH_TEST_DATABASE_URL=postgres://.../telegraph_legacy cargo test --test sp_compat -- --ignored
 ```
 
-See [.ai-factory/plans/m0-sp-mvp.md](.ai-factory/plans/m0-sp-mvp.md).
+Development plans are kept locally; project architecture and rules are available in .ai-factory/.

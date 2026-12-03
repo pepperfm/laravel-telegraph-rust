@@ -2,7 +2,7 @@
 
 Общение и пояснения агенту на русском. Публичный README и документация API на английском.
 
-- Перед задачей читать .ai-factory/RULES.md и актуальный план.
+- Перед задачей читать .ai-factory/DESCRIPTION.md, ARCHITECTURE.md, RULES.md, rules/base.md и актуальный локальный план.
 - Workflow: aif-plan, aif-implement, aif-review, aif-fix, aif-verify. Не отмечать задачу завершённой без проверок. Ветки, коммиты и push только по согласованию.
 - Для Laravel Rust использовать writing-laravel-rust-apps, если доступен, и локальные docs установленной версии. Не угадывать API по PHP или Axum.
 - SP является источником требований к адаптеру, а не шаблоном архитектуры. Не менять SP, SP-Rust, рабочую схему или данные. Миграции пакета только для явно выбранной новой установки.
@@ -24,3 +24,11 @@
 - Всё выполняется локально. Не добавлять CI/CD, git hooks, внешние действия и зависимости ради этих проверок. Cargo audit не является обязательным gate, пока инструмент отдельно не согласован.
 
 Ясные имена, короткие функции, Rustfmt, типизированные ошибки и Result/Option. Комментарии только для неочевидного намерения. Не добавлять шумное логирование.
+
+## Карта проекта
+
+- src/lib.rs — публичный API; src/client.rs, message.rs, error.rs — транспорт.
+- src/provider.rs, models.rs, inbound.rs, webhook.rs, notification.rs — интеграция Laravel Rust.
+- database/migrations/ — opt-in migrations; tests/ — проверки; scripts/test-local.py — изолированный runner.
+- README.md — публичная документация; .ai-factory/config.yaml — настройки AI Factory; DESCRIPTION.md и ARCHITECTURE.md — контекст.
+- .ai-factory/plans/, PLAN.md и FIX_PLAN.md — локальные планы, не коммитить.
