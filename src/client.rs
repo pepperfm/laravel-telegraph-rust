@@ -34,8 +34,17 @@ impl Telegraph {
     }
 
     pub fn try_new(token: impl Into<String>) -> std::result::Result<Self, crate::InvalidRequest> {
-        let client = teloxide_core::net::default_reqwest_settings()
+        Self::try_with_builder(token, teloxide_core::net::default_reqwest_settings())
+    }
+
+    pub(crate) fn try_with_builder(
+        token: impl Into<String>,
+        builder: reqwest::ClientBuilder,
+    ) -> std::result::Result<Self, crate::InvalidRequest> {
+        let client = builder
+            .timeout(std::time::Duration::from_secs(17))
             .referer(false)
+            .retry(reqwest::retry::never())
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 attempt.error("Telegram redirects are disabled")
             }))
@@ -47,6 +56,7 @@ impl Telegraph {
 
     /// Use a caller-configured SDK client. The caller must disable automatic redirects
     /// and Referer headers: Telegram request URLs contain credentials.
+    /// Disable automatic retries to avoid replaying non-idempotent operations.
     pub fn from_bot(bot: Bot) -> Self {
         Self {
             bot,

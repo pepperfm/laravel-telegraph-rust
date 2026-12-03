@@ -1,6 +1,6 @@
 # Laravel Telegraph
 
-Fluent Telegram Bot API integration for Laravel Rust, powered by `teloxide-core`.
+A Laravel Rust integration layer over `teloxide-core`, with fluent conveniences for common Telegram operations. Telegraph does not implement a separate Telegram Bot API client.
 
 [![Crates.io](https://img.shields.io/crates/v/laravel-telegraph)](https://crates.io/crates/laravel-telegraph)
 [![docs.rs](https://img.shields.io/docsrs/laravel-telegraph)](https://docs.rs/laravel-telegraph)
@@ -12,7 +12,7 @@ Fluent Telegram Bot API integration for Laravel Rust, powered by `teloxide-core`
 cargo add laravel-telegraph
 ```
 
-Requires Rust 1.99+ and Laravel Rust 0.1. PostgreSQL is used for persisted bots, chats and Laravel notifications. Standalone sending does not require a database.
+Declared minimum Rust version: 1.99. The tested dependency set is Laravel Rust and Queue 0.1.4, teloxide-core 0.13.0 and reqwest 0.12.28. PostgreSQL is used for persisted bots and chats; native Database and Redis queues are tested. Standalone sending does not require a database. See [installation](docs/installation.md) for the exact validation environment.
 
 ## Send a message
 
@@ -84,17 +84,25 @@ Register the webhook at `https://your-app.example/api/telegraph/1/webhook` with 
 | Inbound | Commands, callback actions, typed update handlers, authenticated webhooks, polling |
 | Management | Bot commands, menus, chat settings, reactions, forum topics, invite links and moderation |
 | Files & state | Bounded downloads, Laravel disk storage, scoped expiring cache state |
-| Laravel | Bot/chat registration and lookup, opt-in PostgreSQL migrations, native notification channel |
+| Advanced | Polls, quizzes, inline results, invoices, shipping/pre-checkout, Stars, games and business connections, subject to SDK limitations |
+| Laravel | Bot/chat models, opt-in migrations and console commands, native notification channel |
 
-Native Telegram types are available through `telegram_types`; use `bot.sdk()` for lower-level requests.
+Native Telegram types are available through `telegram_types`. Use `bot.sdk()` and the native `teloxide_core::requests::Requester` trait for operations without a fluent wrapper. Native calls bypass adapter validation and error conversion.
+
+## SDK boundary
+
+Telegraph follows teloxide-core, not the latest Bot API independently. The tested SDK is 0.13.0 (Bot API 9.1). Rich Messages, button styles and icons, direct-message topic/permission fields, newer poll fields and several mismatched SDK signatures are not supported by this adapter. See [capabilities and limitations](docs/capabilities.md) for the precise list, native access and security responsibilities. We do not maintain a parallel Bot API implementation.
 
 ## Documentation
 
-- [Usage guide](docs/usage.md) — setup, examples, validation and operational details
+- [Installation](docs/installation.md)
+- [Usage guide](docs/usage.md)
+- [Capabilities and limitations](docs/capabilities.md)
+- [Security and operational boundaries](docs/security.md)
+- [Upgrade guide](docs/upgrade.md)
+- [Compatibility and implementation evidence](docs/compatibility.md)
 - [API reference](https://docs.rs/laravel-telegraph)
 - [Changelog](CHANGELOG.md)
-
-Some newer Bot API fields (including button styles and direct-message admin permissions) are not yet exposed by the SDK.
 
 ## Development
 
@@ -104,10 +112,8 @@ cargo clippy --locked --all-targets -- -D warnings
 python3 scripts/test-local.py
 ```
 
-The test runner uses disposable PostgreSQL databases and mock Telegram requests. Never point it at application data.
+The test runner requires PostgreSQL CLI tools and redis-server. It creates disposable PostgreSQL and Redis instances, uses mock Telegram requests, and builds and runs a separate consumer CLI. Never point tests at application data.
 
 ## License
 
 [MIT](LICENSE)
-\n
-Advanced interactions include native polls/quizzes, inline query results, invoices, shipping/pre-checkout answers, Stars refunds/subscription links, game sending/scores and business connection lookup. See [usage](docs/usage.md#advanced-interactions) and [compatibility](docs/compatibility.md) for checked combinations and pinned SDK gaps. Rich Messages and newer style/direct-message fields are not supported by the installed SDK.

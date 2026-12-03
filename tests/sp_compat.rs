@@ -28,15 +28,17 @@ impl Alert {
 #[ignore = "requires an isolated empty PostgreSQL database"]
 async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
     let url = std::env::var("TELEGRAPH_TEST_DATABASE_URL").expect("isolated PostgreSQL URL");
+    let driver = std::env::var("TELEGRAPH_TEST_QUEUE_DRIVER").unwrap_or_else(|_| "database".into());
+    assert!(matches!(driver.as_str(), "database" | "redis"));
     let server = MockServer::start().await;
     let endpoint = server.uri().parse().unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let recorded = seen.clone();
-    let app = Application::configure()
+    let builder = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_env("DB_CONNECTION", "pgsql")
         .with_env("DATABASE_URL", url)
-        .with_env("QUEUE_CONNECTION", "database")
+        .with_env("QUEUE_CONNECTION", driver.clone())
         .with_providers(|providers| {
             providers.add(TelegraphServiceProvider::new().with_webhook(move |ctx| {
                 let recorded = recorded.clone();
@@ -55,8 +57,16 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
             config.api_url = Some(endpoint);
             config.set_webhook_secret(41, "secret-41");
             config.set_webhook_secret(43, "secret-43");
-        })
-        .create();
+        });
+    let builder = if driver == "redis" {
+        builder.with_env(
+            "REDIS_URL",
+            std::env::var("TELEGRAPH_TEST_REDIS_URL").expect("isolated Redis URL"),
+        )
+    } else {
+        builder
+    };
+    let app = builder.create();
     app.boot().await?;
     app.scope(async || {
         let tables = db::query!("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")
@@ -145,41 +155,89 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
             "ok":true,"result":{"message_id":43,"date":1700000000,
             "chat":{"id":42,"type":"private","first_name":"Admin"},"text":"admin"}
         })))
-        .expect(1)
+        .expect(2)
         .mount(&server)
         .await;
     app.scope(async || {
-        for text in ["ok", "ambiguous", "rejected"] {
-            notification::to(&Recipient(TelegraphRoute::StoredChat { row_id: 42 }))
-                .queue(Alert(text))
-                .await?;
+        let route = TelegraphRoute::StoredChat { row_id: 42 };
+        notification::to(&Recipient(route)).queue(Alert("ok")).await?;
+        for text in ["ambiguous", "rejected"] {
+            notification::to(&route).queue(TelegraphMessage::new(text)).await?;
         }
-        notification::to(&Recipient(TelegraphRoute::DirectChat {
+        let direct = TelegraphRoute::DirectChat {
             bot_id: 43,
             chat_id: 42,
-        }))
-        .queue(Alert("admin"))
-        .await?;
-        let count = db::query!("SELECT count(*) FROM jobs").scalar::<i64>().await?;
-        assert_eq!(count, Some(4));
-        let payloads = db::query!("SELECT payload FROM jobs").select_as::<String>().await?;
+        };
+        notification::to(&direct).queue(TelegraphMessage::new("admin")).await?;
+        let missing = TelegraphRoute::DirectChat {
+            bot_id: 9999,
+            chat_id: 42,
+        };
+        let failure = notification::to(&missing)
+            .send(TelegraphMessage::new("missing"))
+            .await
+            .unwrap_err();
+        assert!(laravel_queue::queue::delivery::refused(&failure));
+        notification::to(&missing)
+            .queue(TelegraphMessage::new("missing"))
+            .await?;
+        let stale = TelegraphChat::register(41, laravel_telegraph::ChatId(-100456), "Stale", None, None).await?;
+        notification::to(&TelegraphRoute::StoredChat { row_id: stale.id })
+            .queue(TelegraphMessage::new("stale"))
+            .await?;
+        let payloads = if driver == "redis" {
+            laravel::redis::hgetall("queues:{default}:payloads")
+                .await?
+                .into_values()
+                .collect::<Vec<_>>()
+        } else {
+            db::query!("SELECT payload FROM jobs").select_as::<String>().await?
+        };
+        assert_eq!(payloads.len(), 6);
         for payload in payloads {
             assert!(payload.contains("telegraph"));
             assert!(!payload.contains("123:OLD") && !payload.contains("123:NEW") && !payload.contains("456:OTHER"));
         }
+        let stale_id = stale.id;
+        db::query!("DELETE FROM telegraph_chats WHERE id = {stale_id}")
+            .statement()
+            .await?;
         TelegraphBot::find(41).await?.unwrap().rotate_token("123:NEW").await?;
         Ok::<_, laravel::Error>(())
     })
     .await?;
-    app.command("queue:work database --queue=default --stop-when-empty --sleep=0")
-        .await
-        .assert_successful();
+    app.command(&format!(
+        "queue:work {driver} --queue=default --stop-when-empty --sleep=0"
+    ))
+    .await
+    .assert_successful();
     app.scope(async || {
         assert_eq!(db::query!("SELECT count(*) FROM jobs").scalar::<i64>().await?, Some(0));
-        assert_eq!(
-            db::query!("SELECT count(*) FROM failed_jobs").scalar::<i64>().await?,
-            Some(2)
-        );
+        if driver == "redis" {
+            assert!(laravel::redis::hgetall("queues:{default}:payloads").await?.is_empty());
+        }
+        let failures = db::query!("SELECT error FROM failed_jobs")
+            .select_as::<String>()
+            .await?;
+        assert_eq!(failures.len(), 4);
+        for expected in [
+            "Invalid Telegram response; delivery outcome is unknown",
+            "Telegram rejected the request:",
+            "Telegraph notification bot no longer exists",
+            "Telegraph notification chat no longer exists",
+        ] {
+            assert_eq!(
+                failures.iter().filter(|error| error.contains(expected)).count(),
+                1,
+                "Missing or duplicate failure category: {expected}"
+            );
+        }
+        let failed_payloads = db::query!("SELECT payload FROM failed_jobs")
+            .select_as::<String>()
+            .await?;
+        for payload in failed_payloads.iter().chain(&failures) {
+            assert!(!payload.contains("123:OLD") && !payload.contains("123:NEW") && !payload.contains("456:OTHER"));
+        }
         assert_eq!(
             db::query!("SELECT count(*) FROM users WHERE telegraph_chat_id = 42")
                 .scalar::<i64>()
@@ -192,6 +250,12 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
                 .await?,
             Some(1)
         );
+        notification::to(&TelegraphRoute::DirectChat {
+            bot_id: 43,
+            chat_id: 42,
+        })
+        .send(TelegraphMessage::new("admin"))
+        .await?;
         Ok::<_, laravel::Error>(())
     })
     .await?;

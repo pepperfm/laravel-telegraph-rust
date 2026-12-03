@@ -1,5 +1,7 @@
 # Usage guide
 
+[Previous: Installation](installation.md) · [Back to README](../README.md) · [Next: Capabilities](capabilities.md)
+
 ## Direct client
 
 ```rust
@@ -60,9 +62,9 @@ Direct sends return typed errors. Queued Telegram send failures are terminal: th
 
 ## Tests
 
-From a Git checkout, run the complete local gate with `cargo fmt --all -- --check`, `cargo check --locked --all-targets`, `cargo clippy --locked --all-targets -- -D warnings`, and `python3 scripts/test-local.py`. The test runner requires PostgreSQL command-line tools and creates a disposable cluster. It does not use a running application database. The complete gate includes a separate consumer crate excluded from crates.io archives; in an unpacked registry archive use `cargo test --locked` instead.
+From a Git checkout, run the complete local gate with `cargo fmt --all -- --check`, `cargo check --locked --all-targets`, `cargo clippy --locked --all-targets -- -D warnings`, and `python3 scripts/test-local.py`. The test runner requires PostgreSQL command-line tools and redis-server, and creates disposable instances of both. It does not use application services. The complete gate includes a separate consumer crate excluded from crates.io archives; in an unpacked registry archive use `cargo test --locked` instead.
 
-`cargo test --all-targets` runs unit and mock HTTP tests. Ignored PostgreSQL tests require disposable databases. The Laravel tests use package migrations; the separate legacy schema test runs a database queue worker. Both use mock Telegram requests; do not point them at an application database.
+`cargo test --all-targets` runs unit and mock HTTP tests. Ignored PostgreSQL tests require disposable databases. The Laravel tests use package migrations; the separate legacy schema test runs Database and Redis queue workers on distinct databases. The CLI integration is also run against a separate fresh database. All use mock Telegram requests; do not point them at an application database.
 
 ```sh
 TELEGRAPH_TEST_DATABASE_URL=postgres://.../telegraph_fresh cargo test --test laravel -- --ignored
@@ -285,7 +287,7 @@ let disk = laravel::storage::disk("local")?;
 bot.store_file(id, &disk, "reports/report.pdf", DownloadLimits::default()).await?;
 ~~~
 
-Telegraph::new and the stored-model client disable HTTP redirects and automatic Referer headers to avoid leaking credentials in Telegram URLs. Use Telegraph::try_new for fallible HTTP client initialization. When supplying a Bot through from_bot, configure its HTTP client to reject redirects and disable Referer yourself; its endpoint and transport configuration must be trusted.
+Telegraph::new and the stored-model client disable automatic HTTP retries, redirects and automatic Referer headers to avoid leaking credentials in Telegram URLs. Use Telegraph::try_new for fallible HTTP client initialization. When supplying a Bot through from_bot, configure its HTTP client to reject redirects and disable retries and Referer yourself; its endpoint and transport configuration must be trusted.
 
 The destination must be a caller-authorized, disk-relative path, not an untrusted Telegram filename. Storage uses the selected Laravel disk's replacement and confinement semantics. A failed download never writes the destination. Local disk writes replace existing files atomically, reject traversal through external directory symlinks, and replace a final-component symlink without following it; the caller must keep the disk root trusted. S3 or other configured disks use their native semantics and feature configuration; those backends have not been integration-tested here. Never use public disks for sensitive documents without an explicit access policy.
 
@@ -383,3 +385,79 @@ Game and invoice buttons must be the first button and are only accepted on the d
 ### SDK gaps
 
 The currently inspected release is teloxide-core 0.13.0 (Bot API 9.1). Rich messages/blocks/text, newer button style and icon fields, direct-message topic IDs and administrator permissions, and newer poll fields cannot be faithfully represented in this version. No unsupported fields or alternate protocol implementation are provided.
+
+## Laravel console and test ergonomics
+
+Enable the package's console commands explicitly:
+
+~~~rust,ignore
+providers.add(
+    TelegraphServiceProvider::new()
+        .with_commands()
+        .with_registry(registry),
+);
+~~~
+
+The webhook route still requires a handler/registry, and migrations remain opt-in. The console commands operate on database row IDs (bot ID and stored-chat ID), not Telegram bot identities:
+
+| Command | Behavior |
+|---|---|
+| telegraph:bot:create --name Example | Masked interactive credential prompt; registers bot metadata and prints only its row ID. No credential argument or unattended default. |
+| telegraph:chat:create 1 -100123 Channel --chat-type channel | Creates a chat under the specified bot; duplicates fail. |
+| telegraph:webhook:register 1 https://example.com/api/telegraph/1/webhook | Uses the configured per-bot secret; explicit HTTPS URL, no credentials/query/fragment. Confirm the bot row ID and target origin (the path is hidden), or explicitly pass --force. |
+| telegraph:webhook:unregister 1 | Confirm the bot row ID for removal or explicitly pass --force. Preserves pending updates. |
+| telegraph:webhook:info 1 | Shows whether a webhook is configured and the pending count; omits its raw URL and last error. |
+
+Declined confirmations and failures return a nonzero exit code. Noninteractive creation fails rather than reading a credential from argv or a default. Configure a handler and the matching webhook secret before registering this package's route. Console commands never install schema automatically.
+
+### SDK HTTP customization
+
+TelegraphConfig::api_url is a trusted application setting, validated at boot and client construction. It must be an HTTP(S) URL with a host and without userinfo, query or fragment. HTTP is for a trusted local/private Bot API deployment or test fixture; use HTTPS across untrusted networks. Do not select an endpoint using request data.
+
+The native client builder may be customized without bypassing the adapter's default transport policy:
+
+~~~rust,ignore
+config.section_mut::<TelegraphConfig>().configure_http_client(|builder| {
+    builder.user_agent("my-application")
+});
+~~~
+
+The callback receives the SDK's reqwest 0.12 ClientBuilder. Application-controlled proxy/TLS options may be supplied through it, not from end-user input. The adapter reapplies the 17-second total timeout, rejects redirects, and disables automatic retries and Referer after the callback. A trusted callback must not manually add sensitive headers, disable TLS verification or configure untrusted proxies. The callback never receives the bot credential; credential lookup still happens against the writer for each delivery. Direct Telegraph::from_bot remains the caller's trusted escape hatch.
+
+### Native notifications and test fakes
+
+A TelegraphRoute itself is now a native notifiable, and TelegraphMessage is also a native notification. No new durable job format is introduced:
+
+~~~rust,ignore
+use laravel::notification;
+use laravel_telegraph::{TelegraphMessage, TelegraphRoute};
+
+let route = TelegraphRoute::StoredChat { row_id: 42 };
+notification::to(&route).send(TelegraphMessage::new("Immediate")).await?;
+notification::to(&route)
+    .queue(TelegraphMessage::new("Deferred"))
+    .on_queue("notifications")
+    .await?;
+~~~
+
+The existing application-defined Receives<TelegraphChannel> and notification implementations remain valid. Workers resolve bot credentials at delivery time. Missing destinations and invalid route IDs are terminal failures; Telegram refusals and ambiguous transport/response errors are not retried automatically by this adapter. Database/infrastructure errors before sending remain framework errors. General deferred SDK operations (especially files, arbitrary endpoints, refunds and closures) are not serialized into the queue. An additional durable job format requires an explicit design decision.
+
+In a Laravel application test, use the framework's notification fake:
+
+~~~rust,ignore
+let fake = laravel::notification::fake();
+laravel::notification::to(&route)
+    .queue(TelegraphMessage::new("Queued"))
+    .await?;
+fake.assert_sent_to_where::<TelegraphMessage>(&route, |sent| {
+    sent.queued() && sent.message::<TelegraphChannel>().is_some_and(|m| m.text == "Queued")
+});
+~~~
+
+Fakes are application-scoped. Use native Laravel storage::fake for disk writes, cache memory stores for scoped state, app.post for webhook HTTP/authentication, and native Rust assertions for keyboards/polls. For wire-level Telegram request/response tests, use a per-test Wiremock server through the trusted API URL or a caller-configured Bot. Laravel's HTTP-client fake does not intercept teloxide's reqwest client. No second fake transport or public fake SDK is shipped. Never send live Telegram requests from the test suite.
+
+## See Also
+
+- [Installation](installation.md)
+- [Capability scope](capabilities.md)
+- [Security](security.md)

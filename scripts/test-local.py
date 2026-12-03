@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Run the repository test suite (requires a checkout) with disposable PostgreSQL."""
+"""Run the repository test suite (requires a checkout) with disposable PostgreSQL and Redis."""
 import os
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -28,15 +29,18 @@ def main():
             "For a crates.io archive, run cargo test --locked instead."
         )
 
-    for binary in ("initdb", "pg_ctl", "createdb", "cargo"):
+    for binary in ("initdb", "pg_ctl", "createdb", "redis-server", "cargo"):
         if not shutil.which(binary):
             raise SystemExit(f"Missing required local executable: {binary}")
 
     port = free_port()
+    redis_port = free_port()
+    while redis_port == port:
+        redis_port = free_port()
     env = os.environ.copy()
     # Do not let an inherited application database configuration select a real database.
     for key in list(env):
-        if key.startswith(("DB_", "PG", "REDIS_", "QUEUE_", "SP_TEST_")) or key in (
+        if key.startswith(("DB_", "PG", "REDIS_", "QUEUE_", "SP_TEST_", "TELEGRAPH_TEST_")) or key in (
             "DATABASE_URL", "TELEGRAPH_TEST_DATABASE_URL"
         ):
             env.pop(key)
@@ -51,6 +55,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="telegraph-test-", dir="/tmp") as tmp:
         root = Path(tmp)
         data = root / "pg"
+        redis_process = None
         try:
             run("initdb", "-D", str(data), "--username=telegraph_test",
                 "--auth=trust", "--no-locale", "--encoding=UTF8",
@@ -58,19 +63,77 @@ def main():
             run("pg_ctl", "-D", str(data), "-l", str(root / "postgres.log"),
                 "-o", f"-h 127.0.0.1 -p {port} -k {root}",
                 "-w", "-t", "20", "start", stdout=subprocess.DEVNULL, env=env)
-            for database in ("telegraph_fresh", "telegraph_legacy"):
+            redis_log = root / "redis.log"
+            redis_process = subprocess.Popen(
+                ["redis-server", "--bind", "127.0.0.1", "--port", str(redis_port),
+                 "--save", "", "--appendonly", "no", "--dir", str(root),
+                 "--logfile", str(redis_log), "--protected-mode", "yes"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                if redis_process.poll() is not None:
+                    raise SystemExit("Disposable Redis exited before startup.")
+                if redis_log.is_file() and "Ready to accept connections" in redis_log.read_text():
+                    break
+                time.sleep(0.1)
+            else:
+                raise SystemExit("Disposable Redis did not become ready.")
+            env["REDIS_URL"] = f"redis://127.0.0.1:{redis_port}"
+            env["TELEGRAPH_TEST_REDIS_URL"] = env["REDIS_URL"]
+            for database in ("telegraph_fresh", "telegraph_legacy", "telegraph_commands", "telegraph_legacy_redis"):
                 run("createdb", "-h", "127.0.0.1", "-p", str(port),
                     "-U", "telegraph_test", database, env=env)
             # Even tests that do not require a database get only the disposable URL.
             env["DATABASE_URL"] = f"postgres://telegraph_test@127.0.0.1:{port}/telegraph_fresh"
-            print("Disposable PostgreSQL started. Running local test suite.", flush=True)
+            print("Disposable PostgreSQL and Redis started. Running local test suite.", flush=True)
+            # Build the actual downstream binary, then smoke-test its CLI in an
+            # empty directory so neither repository nor application .env is loaded.
+            example_target = project / "target"
+            example_build_env = dict(env, CARGO_TARGET_DIR=str(example_target))
+            run("cargo", "build", "--locked", "--manifest-path", str(consumer / "Cargo.toml"),
+                "--bin", "telegraph-example", env=example_build_env, cwd=project)
+            example_dir = root / "example"
+            example_dir.mkdir()
+            example_env = {
+                "PATH": env.get("PATH", os.defpath),
+                "APP_ENV": "testing",
+                "DB_CONNECTION": "pgsql",
+                "DATABASE_URL": env["DATABASE_URL"],
+                "QUEUE_CONNECTION": "database",
+                "TELEGRAPH_BOT_ROW_ID": "1",
+                "TELEGRAPH_WEBHOOK_SECRET": "example-fixture",
+                "TELEGRAPH_INSTALL_MIGRATIONS": "false",
+            }
+            if os.name == "nt":
+                example_env["SystemRoot"] = os.environ["SystemRoot"]
+            binary = example_target / "debug" / ("telegraph-example.exe" if os.name == "nt" else "telegraph-example")
+            listing = subprocess.run([str(binary), "list"], check=True, capture_output=True,
+                                     text=True, timeout=30, cwd=example_dir, env=example_env)
+            for name in ("telegraph:bot:create", "telegraph:chat:create", "telegraph:webhook:register",
+                         "telegraph:webhook:unregister", "telegraph:webhook:info"):
+                if name not in listing.stdout:
+                    raise SystemExit(f"Consumer CLI missing command: {name}")
+            print("Consumer CLI smoke test passed.", flush=True)
             run("cargo", "test", "--locked", "--all-targets", env=env, cwd=project)
-            for target, database in (("laravel", "telegraph_fresh"), ("sp_compat", "telegraph_legacy")):
+            for target, database, driver in (
+                ("laravel", "telegraph_fresh", "database"),
+                ("sp_compat", "telegraph_legacy", "database"),
+                ("commands", "telegraph_commands", "database"),
+                ("sp_compat", "telegraph_legacy_redis", "redis"),
+            ):
+                env["TELEGRAPH_TEST_QUEUE_DRIVER"] = driver
                 url = f"postgres://telegraph_test@127.0.0.1:{port}/{database}"
                 env["TELEGRAPH_TEST_DATABASE_URL"] = url
                 env["DATABASE_URL"] = url
                 run("cargo", "test", "--locked", "--test", target, "--", "--ignored", "--test-threads=1", env=env, cwd=project)
         finally:
+            if redis_process is not None and redis_process.poll() is None:
+                redis_process.terminate()
+                try:
+                    redis_process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    redis_process.kill()
+                    redis_process.wait()
             if (data / "postmaster.pid").exists():
                 run("pg_ctl", "-D", str(data), "-m", "fast", "-w", "stop",
                     stdout=subprocess.DEVNULL, env=env)

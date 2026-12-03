@@ -165,3 +165,45 @@ async fn m4_api(bot: Telegraph) -> laravel_telegraph::OperationResult<()> {
     chat.delete_photo().await?;
     Ok(())
 }
+
+// The downstream crate type-checks these public entry points without making requests.
+#[allow(dead_code)]
+async fn m5_m7_and_native_sdk(bot: Telegraph) -> Result<(), Box<dyn std::error::Error>> {
+    use laravel_telegraph::{DownloadLimits, FileId, LabeledPrice, StateScope, UserId};
+    use teloxide_core::requests::Requester;
+
+    let _ = bot
+        .download_file(FileId("fixture".into()), DownloadLimits::default())
+        .await?;
+    let chat = bot.chat(ChatId(123));
+    let _ = chat.poll("Question", ["Yes", "No"]).quiz(0).send().await?;
+    let _ = chat
+        .invoice(
+            "Product",
+            "Description",
+            "order",
+            "XTR",
+            [LabeledPrice::new("Product", 10)],
+        )
+        .send()
+        .await?;
+    let _ = StateScope::User {
+        bot_id: 1,
+        chat_id: ChatId(123),
+        user_id: UserId(123),
+    };
+    let route = TelegraphRoute::DirectChat {
+        bot_id: 1,
+        chat_id: 123,
+    };
+    let _ = laravel::notification::to(&route)
+        .queue(TelegraphMessage::new("fixture"))
+        .await
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let mut config = TelegraphConfig::default();
+    config.configure_http_client(|builder| builder.user_agent("fixture"));
+    let _ = TelegraphServiceProvider::new().with_commands();
+    // Native SDK requests stay available without an adapter wrapper.
+    let _ = bot.sdk().get_my_name().await?;
+    Ok(())
+}

@@ -8,3 +8,4 @@ publish = false
 laravel-telegraph = { path = "../../.." }
 laravel = { package = "laravel-rust", version = "=0.1.4", default-features = false, features = ["database-postgres"] }
 url = "2"
+teloxide-core = { version = "=0.13.0", default-features = false, features = ["rustls"] }

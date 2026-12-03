@@ -1,10 +1,22 @@
-//! A fluent Telegram Bot API adapter backed by teloxide-core.
+//! Laravel Rust integration and fluent conveniences over `teloxide-core`.
+//!
+//! The native SDK defines the Telegram capability boundary. Use [`Telegraph::sdk`]
+//! with `teloxide_core::requests::Requester` for operations without a fluent wrapper,
+//! and [`telegram_types`] for the native Telegram types. The adapter does not implement
+//! Bot API features missing from the SDK or guarantee live server parity.
+//!
+//! Laravel integration provides optional commands and migrations, authenticated
+//! webhooks, stored models and native notifications. Applications own authorization,
+//! idempotency, payment fulfillment, credential storage and retry decisions.
+//! The default client disables automatic redirects, Referer and retries.
+//! Raw SDK calls and caller-supplied clients are trusted escape hatches.
 mod attachment_limits;
 mod attachments;
 mod bot;
 mod callback;
 mod chat_management;
 mod client;
+mod commands;
 mod edit;
 mod error;
 mod files;

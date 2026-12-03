@@ -17,6 +17,10 @@ pub enum TelegraphRoute {
 impl TelegraphRoute {
     async fn client(self) -> laravel::Result<Chat> {
         match self {
+            Self::StoredChat { row_id } if row_id <= 0 => Err(terminal_failure("Invalid Telegraph chat row ID")),
+            Self::DirectChat { bot_id, chat_id } if bot_id <= 0 || chat_id == 0 => {
+                Err(terminal_failure("Invalid Telegraph direct route"))
+            }
             Self::StoredChat { row_id } => {
                 let chat = TelegraphChat::query()
                     .use_write_connection()
@@ -45,6 +49,22 @@ pub struct TelegraphMessage {
 impl TelegraphMessage {
     pub fn new(text: impl Into<String>) -> Self {
         Self { text: text.into() }
+    }
+}
+
+// Use the native notification pipeline for an explicit destination without requiring
+// an application-specific notifiable or a second durable job format.
+impl notification::Receives<TelegraphChannel> for TelegraphRoute {
+    fn route(&self) -> Option<TelegraphRoute> {
+        Some(*self)
+    }
+}
+
+#[notification]
+impl TelegraphMessage {
+    #[via(TelegraphChannel)]
+    fn telegram(&self, _: &TelegraphRoute) -> TelegraphMessage {
+        self.clone()
     }
 }
 

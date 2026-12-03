@@ -19,7 +19,7 @@
 - Дополнительный локальный проход для review/verify: `cargo clippy --locked --all-targets -- -W clippy::unwrap_used -W clippy::expect_used -W clippy::panic`. Конфигурация Clippy разрешает эти три конструкции в тестах. Новые предупреждения вне тестов блокируют завершение; существующие оценивать по diff относительно базового HEAD. После устранения всех исходных предупреждений перевести три линта в deny в Cargo.toml.
 - Cargo.toml запрещает unsafe, игнорирование must_use, todo!, unimplemented!, dbg! и удержание синхронного lock guard через await. Не ослаблять lint levels, не добавлять allow/expect или исключения ради зелёной проверки. Не изменять тесты, чтобы скрыть дефект.
 - В прикладном коде использовать Result/Option, ? и явные типизированные ошибки; не скрывать ошибки через .ok(), let _ или бессмысленные defaults. Исключения для инвариантов и fail-closed тестовой инфраструктуры требуют узкого обоснования. Не клонировать данные только для обхода borrow checker без оценки ownership; не использовать блокирующий I/O в async, бесконтрольные задачи, глобальное изменяемое состояние.
-- Не запускать интеграционные тесты на рабочей БД. scripts/test-local.py поднимает временный PostgreSQL, запускает обычные тесты и оба отдельных интеграционных теста на разных базах, затем останавливает сервер. Не запускать рабочий worker/scheduler или обращаться к реальному Telegram для локальных проверок.
+- Не запускать интеграционные тесты на рабочей БД. scripts/test-local.py поднимает временные PostgreSQL и Redis, запускает обычные тесты, fresh/legacy/CLI и Redis worker сценарии на отдельных базах, затем останавливает только созданные процессы. Не запускать рабочий worker/scheduler или обращаться к реальному Telegram для локальных проверок.
 - Фиксировать реальные результаты каждой проверки, включая пропущенные/заблокированные. Новое нарушение блокирует завершение; существующие проблемы отдельно сообщать. Линтер не разрешает менять поведение или storage contracts.
 - Всё выполняется локально. Не добавлять CI/CD, git hooks, внешние действия и зависимости ради этих проверок. Cargo audit не является обязательным gate, пока инструмент отдельно не согласован.
 
@@ -38,3 +38,7 @@
 - src/callback.rs — legacy callback codec; src/keyboard.rs — native keyboard builders and markup validation; tests/keyboards.rs and tests/keyboard_transport.rs — layout and HTTP contracts.
 - src/handler.rs — registry; src/inbound.rs — authenticated bounded decoding; src/polling.rs — native webhook lifecycle and polling. tests/inbound.rs, tests/laravel.rs, tests/polling.rs cover contracts.
 - src/bot.rs, src/chat_management.rs, src/members.rs — M4 management; tests/management.rs checks native wire contracts and known SDK gap.
+
+- src/commands.rs — опциональные нативные CLI-команды; tests/commands.rs — изолированный CLI/HTTP gate. tests/notifications.rs — нативный notification fake; tests/sp_compat.rs — два реальных worker-драйвера; tests/fixtures/consumer/src/bin/telegraph-example.rs — runnable example.
+
+- Граница релиза согласована 2026-12-03: Telegraph — Laravel-адаптер над teloxide-core. Не реализовывать функции Bot API, отсутствующие в SDK; документировать ограничения и предоставлять нативный sdk() для доступных методов без fluent-обёртки. Публичный контракт: docs/capabilities.md, docs/security.md, docs/installation.md и docs/upgrade.md.

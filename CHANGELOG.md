@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 — 2026-12-03
+
+- Add bounded file downloads, native disk storage, scoped cache state and model lookup/credential rotation.
+- Add native polls, inline query results, invoices, Stars, games and business connection conveniences within the SDK boundary.
+- Add opt-in native CLI commands, trusted HTTP configuration, direct native notifications and isolated Database/Redis worker coverage.
+- Disable automatic HTTP retries as well as redirects and Referer in adapter-built clients; preserve caller-controlled native SDK access.
+- Document the SDK capability boundary and operational limitations, installation and upgrade procedures. No new application schema or queue format.
+
+Unsupported SDK features are excluded from the release scope, not implemented. See docs/capabilities.md. The crate name remains laravel-telegraph; the repository is now pepperfm/laravel-telegraph-rust.
+
 ## 0.2.0 — 2026-12-03
 
 - Extended fluent messaging, media uploads, albums, replies, scoped operations, edits and batch requests.

@@ -1,10 +1,10 @@
 [package]
 name = "laravel-telegraph"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Fluent Telegram bot integration for Laravel Rust"
-repository = "https://github.com/pepperfm/laravel-telegraph"
+repository = "https://github.com/pepperfm/laravel-telegraph-rust"
 license = "MIT"
 exclude = [".ai-factory/", "AGENTS.md"]
 
@@ -22,6 +22,7 @@ tokio = { version = "1", features = ["time"] }
 reqwest = { version = "0.12", default-features = false }
 
 [dev-dependencies]
+laravel = { package = "laravel-rust", version = "0.1", default-features = false, features = ["redis"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6"
 

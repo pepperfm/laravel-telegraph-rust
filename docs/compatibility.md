@@ -1,5 +1,9 @@
 # Implementation inventory and SDK capability notes
 
+[Previous: Upgrade](upgrade.md) · [Back to README](../README.md)
+
+**Current contract:** [capability scope](capabilities.md) supersedes historical pending/blocked labels below. SDK gaps are approved release exclusions as of 2026-12-03. The inventory is retained as research and implementation evidence, not an obligation to clone PHP or Telegram itself.
+
 Historical research reference: DefStudio Telegraph v1.73.0, revision `805168482dd754126d89eefb2ee4c397aaa3a63b` (Composer lock and installed source checked). This is a pinned comparison baseline, not a claim about the latest version. Rust baseline: 0.1.0, teloxide-core 0.13.0, Laravel Rust and laravel-rust-queue 0.1.4.
 
 Historical implementation evidence, not a public compatibility contract. The latest entries supersede earlier milestone statuses.
@@ -470,3 +474,41 @@ Tasks 27–30 concern the implemented and inventoried subset. Full M6 acceptance
 M6 supported-subset gate: 90 unit/integration tests (including 3 separately executed disposable PostgreSQL scenarios), 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. Eleven added tests cover native wire contracts and rejected combinations. No live Telegram/payment or full M6 parity claim. Tasks 27–30 complete, Tasks 31–32 blocked pending SDK/exclusion decision.
 
 M6 review fixes: common validation for native inline invoice content across result variants, correct Pay/Game markup selection, poll validation moved into poll.rs, typed Invoice/Game response fixtures, documented caller-owned personalized caching policy. Both regressions failed before fix and passed afterward. Full local gate PASS: 93 unit/integration tests including 3 isolated PG scenarios, 2 doctests, consumer, fmt/check/strict and extra Clippy/build/diff; no warnings. Tasks 31–32 remain BLOCKED by SDK limitations. Re-review pending; no live Telegram or payments.
+
+
+## M7 — Laravel package ergonomics and testing
+
+| Area | Native mapping and evidence |
+|---|---|
+| Five upstream command responsibilities | Provider opt-in console commands for bot/chat creation and webhook register/unregister/info, native password and confirmation prompts, sanitized output and exit codes. tests/commands.rs verifies disabled/enabled registration, unattended failure, CRUD/duplicate/missing rows, lifecycle, custom HTTP settings and blocked redirects. Debug info intentionally omits raw URL/error and credentials. |
+| Provider and HTTP configuration | Existing with_webhook/with_registry, default HTML, per-bot secrets and opt-in migrations preserved. Trusted API URL validated at boot and use; configure_http_client receives native reqwest 0.12 builder, never a credential; redirect and automatic Referer protections reapplied. Existing multi-bot fixtures and invalid config checks pass. |
+| Deferred delivery | Upstream dispatch/SendRequestToTelegramJob inventory is mapped only to the existing native notification delivery contract: typed TelegraphRoute (stored row or bot row + Telegram chat ID) and TelegraphMessage (text). A route implements Receives<TelegraphChannel>; TelegraphMessage is a native notification. No new arbitrary endpoint, local path, client, credential, closure or payment job format. General deferred operations require separately approved durable format. |
+| FakesRequests / Support/Testing/Fakes | Native notification fake, storage fake, memory cache, app.post and per-test Wiremock replace custom PHP fake infrastructure; tests/notifications.rs proves fake isolation and positive/negative route assertions. Existing request/file/keyboard/poll/webhook tests remain the wire/behavior evidence. No public fake SDK or production mock dependency. |
+| Example and native Redis | Existing independent 0.1 consumer retained, with a runnable telegraph-example binary; compile and build PASS. Native Laravel Redis feature enabled only in dev-dependencies, adds native transitive Redis dependencies to root lock; downstream default runtime unchanged. Actual worker tests use separate disposable PG legacy databases and a disposable loopback Redis instance. |
+
+Database and Redis worker scenarios each prove six queued deliveries (two successes, ambiguous response, explicit refusal, missing bot, deleted stored chat), exactly four terminal failures, empty queue, credential resolution after rotation, absence of fixture credentials in durable payloads, and subsequent successful synchronous send. Wiremock verifies exact HTTP delivery counts. The old application-defined notification and direct native notification paths both work. No live Telegram or production data, no automatic retry/exactly-once guarantee. Full local gate PASS: 100 unit/integration test executions (includes five separately executed fresh/legacy/CLI/Redis scenarios), 2 doctests, old consumer, runnable example build, rustfmt/check/strict and extra Clippy/build/diff, zero warnings. Tasks 33–38 complete; M7 review pending. M6 Tasks 31–32 remain blocked.
+
+## Final scope and M7 review acceptance (2026-12-03)
+
+The maintainer approved the SDK-bound release scope. Task 31 (unsupported SDK conveniences) is dispositioned as documented exclusions, not implemented; Task 32 is accepted for the supported subset. All future additions must follow the native SDK. M7 review fixes enforce reqwest retry::never after customization, confirm bot ID and webhook origin without path, assert four retained failure categories and credential-free failed job data on both workers, and execute the built consumer CLI with isolated configuration. The regression failed before the fix and passed afterward. Full M7 gate completed with exit 0: 100 test executions + 2 doctests, consumer CLI smoke, strict/extra Clippy, build and diff checks.
+
+## Public API and safety audit
+
+| Contract | Evidence |
+|---|---|
+| Native SDK boundary | src/lib.rs and docs/capabilities.md, actual Requester call in downstream fixture; no requirement to wrap every method. |
+| Existing API | tests/fixtures/consumer/src/main.rs compiles original 0.1.0 calls; M1–M7 additions also exercised by downstream compile and HTTP fixtures. |
+| Credential and webhook security | tests/laravel.rs, tests/inbound.rs, tests/commands.rs and tests/sp_compat.rs; per-bot auth, bounded envelopes, malformed/unknown cases, token rotation, sanitized errors and no hidden HTTP replay. |
+| Callback and media | tests/keyboards.rs, tests/keyboard_transport.rs, tests/attachment_limits.rs and tests/files.rs; strict callback encoding, path/byte limits and validated response before write. |
+| Queues and data | Fresh/legacy PG and native Database/Redis worker fixtures; unchanged schema and notification payload, correct terminal classifications, no token in jobs/failed jobs. |
+| Scope and residual risks | docs/security.md documents native/raw paths, plaintext DB column, caller-owned authorization/replay, SDK gaps, and infrastructure not exercised. |
+
+The locked consumer graph has one Laravel Rust 0.1.4 and one Queue 0.1.4, one teloxide-core 0.13.0, reqwest 0.12.28 for the SDK and 0.13.5 for Laravel. Existing manifest ranges were not narrowed or broadened. Rust 1.100.1 on macOS ARM was used; declared 1.99 MSRV was not independently tested. No dependency advisory scan or live Telegram/real payment/production application verification is claimed.
+
+Final local candidate gate PASS: 100 unit/integration test executions (including five separately executed fresh/legacy/CLI/Redis scenarios), 2 doctests, isolated consumer CLI smoke, original and extended downstream API compile, fmt/check/strict and extra Clippy/build/rustdoc/diff; zero warnings. Cargo package --locked --offline --allow-dirty verified the candidate archive; required migration, source, license and docs included, agent metadata and consumer fixture excluded. No registry publication. Declared MSRV 1.99 is consistent with declared dependency MSRVs in the macOS ARM consumer graph; exact 1.99 compiler not tested. No dependency advisory scan/live Telegram/production verification. Version 1.0.0 approved; clean committed release archive verification follows.
+
+## See Also
+
+- [Capability scope](capabilities.md)
+- [Security](security.md)
+- [Upgrade](upgrade.md)

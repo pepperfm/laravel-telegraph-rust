@@ -98,14 +98,9 @@ impl TelegraphBot {
             .ok_or_else(|| laravel::Error::msg("Telegraph bot credential is missing"))?;
         let config = laravel::config();
         let settings = config.section::<TelegraphConfig>();
-        let mut client =
-            Telegraph::try_new(credential).map_err(|_| model_error("Could not initialize Telegraph client"))?;
-        if let Some(url) = &settings.api_url {
-            client.bot = client.bot.set_api_url(url.clone());
-        }
-        Ok(client
-            .default_parse_mode(settings.default_parse_mode)
-            .with_attachment_limits(settings.attachment_limits.clone()))
+        settings
+            .build_client(credential)
+            .map_err(|_| model_error("Could not initialize Telegraph client"))
     }
 }
 

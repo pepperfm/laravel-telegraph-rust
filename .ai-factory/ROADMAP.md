@@ -20,9 +20,9 @@
 
 - [x] **M5 — Files & persistence ergonomics** — file info/download/store, безопасная работа с local bytes/path и filenames, scoped bot/chat/user state, удобные модели и регистрация чатов. Оценить нативные Laravel filesystem/cache APIs вместо копирования PHP StorageDriver; определить поддерживаемые backend и lifecycle явно. Приёмка: изоляция bot/chat/user, безопасные пути, отсутствие утечки credentials, fresh/legacy DB tests; изменения схемы только после согласования, no automatic migrations on existing DB.
 
-- [ ] **M6 — Advanced Telegram interactions** — polls/quizzes, inline query results, games, invoice/pre-checkout/payment/refund Stars, business-specific operations и rich messages/rich blocks/rich text, которые реально поддерживает выбранный SDK. Приёмка: типизированные builders/re-exports, validation и fixtures для каждой заявленной возможности. SDK gaps (например, возможные новые rich message, button style, business APIs) сначала подтвердить по версии; не обещать поддержку без проверки и не реализовывать собственный протокол. Обновление SDK — отдельное обоснованное решение.
+- [x] **M6 — Advanced Telegram interactions** — polls/quizzes, inline query results, games, invoice/pre-checkout/payment/refund Stars, business-specific operations и rich messages/rich blocks/rich text, которые реально поддерживает выбранный SDK. Приёмка: типизированные builders/re-exports, validation и fixtures для каждой заявленной возможности. SDK gaps (например, возможные новые rich message, button style, business APIs) сначала подтвердить по версии; не обещать поддержку без проверки и не реализовывать собственный протокол. Обновление SDK — отдельное обоснованное решение. 2026-12-03: пользователь согласовал границы; отсутствующие в SDK возможности исключены из текущего релиза, не реализованы.
 
-- [ ] **M7 — Laravel package ergonomics & testing** — нативные команды создания bot/chat, установки/удаления/debug webhook, configurable providers/handlers, notifications и queued dispatch с безопасным resolving credentials, test fakes/assertions для requests/files/keyboards/polls/webhooks и documented extension points. Приёмка: installable example app, command/DI integration, изолированные PostgreSQL и Redis worker сценарии при наличии соответствующего драйвера; никакого дублирования framework facilities и обязательного retry engine.
+- [x] **M7 — Laravel package ergonomics & testing** — нативные команды создания bot/chat, установки/удаления/debug webhook, configurable providers/handlers, notifications и queued dispatch с безопасным resolving credentials, test fakes/assertions для requests/files/keyboards/polls/webhooks и documented extension points. Приёмка: installable example app, command/DI integration, изолированные PostgreSQL и Redis worker сценарии при наличии соответствующего драйвера; никакого дублирования framework facilities и обязательного retry engine.
 
 - [ ] **M8 — API audit & stable release** — аудит собственного публичного API, заявленных возможностей, безопасности, документации и упаковки. Приёмка: подтверждение тестами, явные ограничения, semver и стабильные контракты. Live Telegram smoke tests только с отдельным тестовым ботом и разрешением. Решение о 1.0 после аудита.
 
@@ -44,7 +44,11 @@
 | M3 — Inbound updates & handlers | 2026-12-03 |
 | M4 — Bot, chat & community management | 2026-12-03 |
 | M5 — Files & persistence ergonomics | 2026-12-03 |
+| M6 — Advanced interactions (approved SDK subset) | 2026-12-03 |
+| M7 — Laravel package ergonomics & testing | 2026-12-03 |
 
 ## Next
 
-M5 implemented, reviewed and committed (ccb009b). M6 supported subset implemented; the required Rich Messages and newer button/direct-message fields remain blocked by the installed SDK. M6 cannot be marked complete without a verified SDK or an approved exclusion. Tasks 27–30 complete, 31–32 blocked (30/42 total). Supported subset local gate PASS after review fixes: 93 tests + 2 doctests. Independent M6 work can be reviewed and committed separately; M7 tasks not depending on rich messages may proceed.
+M6 accepted within approved SDK scope (Task 31 documented exclusion, not implementation). M7 accepted after review fixes. M8 Tasks 39–41 complete; final candidate local gate PASS (100 test executions + 2 doctests, 0 warnings), archive verification PASS with --allow-dirty. 41/42 items dispositioned including one excluded. Task 42 remains open only for clean committed release archive verification and version approval. No publication performed.
+
+Future roadmap: reconsider Rich Messages, button styles/icons, direct-message routing/admin flags, newer polls and game/payment signature gaps only after verified native teloxide support. No independent Bot API implementation.
