@@ -2,6 +2,8 @@
 
 A Laravel Rust integration layer over `teloxide-core`, with fluent conveniences for common Telegram operations. Telegraph does not implement a separate Telegram Bot API client.
 
+Inspired by [DefStudio Telegraph](https://github.com/defstudio/telegraph), the original PHP package for Laravel.
+
 [![Crates.io](https://img.shields.io/crates/v/laravel-telegraph)](https://crates.io/crates/laravel-telegraph)
 [![docs.rs](https://img.shields.io/docsrs/laravel-telegraph)](https://docs.rs/laravel-telegraph)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
