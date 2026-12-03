@@ -317,3 +317,69 @@ scope.forget(&cache, "step").await?;
 ~~~
 
 Choose the native Laravel repository explicitly. Bot scopes use the database bot ID, chat scopes add the Telegram chat ID, and user scopes add the Telegram user ID within that chat. Keys accept ASCII letters, digits, dot, underscore and hyphen (1–100 bytes); TTL is 1 second to 365 days. Use only non-secret keys and values. The memory backend is process-local; other configured repositories follow Laravel's backend, expiration and eviction semantics. This is cache state, not durable workflow storage, and no new tables, custom drivers, or automatic state deletion on model removal are introduced. Application-specific persistent state, concurrency control and cleanup belong to the application.
+
+## Advanced interactions
+
+### Polls and quizzes
+
+~~~rust,ignore
+let sent = chat.poll("Choose a language", ["Rust", "Go", "PHP"])
+    .quiz(0)
+    .explanation("The first option is correct")
+    .anonymous(false)
+    .open_period(60)
+    .send().await?;
+let result = chat.stop_poll(sent.id).send().await?;
+~~~
+
+Regular polls support multiple answers; quiz mode accepts one zero-based correct index. The checked adapter validates the Bot API 9.1 shape: 1–300 characters in the question, 2–12 options of 1–100 characters, a plain explanation up to 200 characters and two line feeds, and a 5–600 second open period or an absolute close_at (Unix seconds), but not both. The SDK documentation's older 10-option limit is stale; the official 9.1 changelog increased it to 12. Native InputPollOption supports custom emoji entities; explicit offsets are validated against UTF-16 boundaries. Question and explanation are plain text in this adapter; the SDK remains available for more formatting. Polls support the appropriate thread/business fields; business sendPoll does not accept reply markup. StopPoll is a message-target operation, not a thread-target operation.
+
+This is the pinned SDK's wire shape, not the current Bot API's complete poll feature set: newer correct_option_ids, additional media, voting options and extended duration are not exposed. Live acceptance of legacy quiz fields by the current Telegram server has not been verified.
+
+### Inline queries
+
+~~~rust,ignore
+use laravel_telegraph::telegram_types::{
+    InlineQueryId, InlineQueryResultArticle, InputMessageContent, InputMessageContentText,
+};
+
+let result = InlineQueryResultArticle::new(
+    "article-1",
+    "Article",
+    InputMessageContent::Text(InputMessageContentText::new("Contents")),
+);
+bot.answer_inline_query(InlineQueryId("query-id".into()), [result.into()])
+    .personal(true)
+    .cache_time(0)
+    .next_offset("")
+    .send().await?;
+~~~
+
+All 20 variants of the native InlineQueryResult enum are accepted, including cached variants and games. Use native constructors and fields for result-specific details. The adapter checks query ID, unique 1–64-byte result IDs, at most 50 results, a 64-byte offset, valid result-button parameters, and endpoint-compatible inline markup. The results button supports a private-chat start parameter or HTTPS Web App through the native enum. Per-media constraints and Telegram-side authorization remain SDK/server responsibilities. Use HandlerRegistry::on_inline_query for typed inbound events. Native InputMessageContent::Invoice is validated with the same invoice rules regardless of the outer result variant, even without custom markup. If markup is supplied, Pay must be its first button; normal text/media results still reject Pay. For personalized invoices, use personal(true).cache_time(0) so that an order payload or customer-specific price is not shared through Telegram query caching. The application owns the caching policy, authorization and fulfillment; the adapter cannot infer whether a result is personalized. Do not include provider credentials or personal data in result IDs, visible text or logs.
+
+### Payments and games
+
+~~~rust,ignore
+use laravel_telegraph::{LabeledPrice, Seconds, UserId, TelegramTransactionId};
+use laravel_telegraph::telegram_types::{InlineKeyboardButton, InlineKeyboardMarkup};
+
+chat.invoice("Product", "Description", "order-123", "XTR", [LabeledPrice::new("Product", 100)])
+    .reply_markup(InlineKeyboardMarkup::new([[InlineKeyboardButton::pay("Buy")]]))
+    .send().await?;
+
+let link = bot.invoice_link("Subscription", "Access", "order-456", "XTR", [LabeledPrice::new("Month", 100)])
+    .subscription_period(Seconds::from_seconds(2_592_000))
+    .send().await?;
+
+// Only after authenticating the customer and verifying the original charge:
+bot.refund_star_payment(UserId(123), TelegramTransactionId("charge-id".into()))?
+    .send().await?;
+~~~
+
+Use native unsigned integer LabeledPrice amounts in minor currency units, or whole Stars for XTR. Negative discounts are not representable in the pinned SDK. The adapter checks uppercase three-letter currency code syntax (not a dynamic list of supported currencies), positive invoice total, lengths, and provider/Stars/tip/shipping combinations; currency-specific amounts and provider eligibility are checked by Telegram. Stars require a single price and no non-empty provider token. A non-Stars invoice requires a provider credential supplied only at the point of use; never serialize it into jobs or log native payloads. Invoice links support the native 30-day Stars subscription and business link fields. Pre-checkout and shipping answers require explicit approval or error text and use the existing typed inbound registry. No payment is automatically approved, refunded or fulfilled. Applications own order authorization, charge matching, idempotency, fulfillment and retries.
+
+Game and invoice buttons must be the first button and are only accepted on the dedicated endpoint (or a native inline game/invoice result). The ordinary message API still rejects both. Game sending supports the native thread/business fields, with no business reply markup. Chat game scores are restricted to positive u32 chat IDs because of the pinned SDK signature; inline scores support inline IDs. GetGameHighScores has an incorrect SDK output type and is not wrapped. The business_connection method returns the native BusinessConnection. More business-specific methods remain available through sdk(), subject to native capabilities and caller authorization.
+
+### SDK gaps
+
+The currently inspected release is teloxide-core 0.13.0 (Bot API 9.1). Rich messages/blocks/text, newer button style and icon fields, direct-message topic IDs and administrator permissions, and newer poll fields cannot be faithfully represented in this version. No unsupported fields or alternate protocol implementation are provided.

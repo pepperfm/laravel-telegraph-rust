@@ -416,19 +416,47 @@ fn validate_placeholder(text: &str, allow_empty: bool) -> Result<(), InvalidRequ
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SpecialButton {
+    Pay,
+    Game,
+}
+
+pub(crate) fn validate_special_markup(
+    markup: &InlineKeyboardMarkup,
+    special: SpecialButton,
+) -> Result<(), InvalidRequest> {
+    validate_inline_markup_for(markup, false, Some(special))
+}
+
 pub(crate) fn validate_inline_markup(markup: &InlineKeyboardMarkup, business: bool) -> Result<(), InvalidRequest> {
-    for row in &markup.inline_keyboard {
+    validate_inline_markup_for(markup, business, None)
+}
+
+fn validate_inline_markup_for(
+    markup: &InlineKeyboardMarkup,
+    business: bool,
+    special: Option<SpecialButton>,
+) -> Result<(), InvalidRequest> {
+    if let Some(special) = special
+        && let Some(first) = markup.inline_keyboard.first().and_then(|row| row.first())
+        && special_button(&first.kind) != Some(special)
+    {
+        return Err(InvalidRequest::new(
+            "First inline button must match the payment or game endpoint",
+        ));
+    }
+    for (row_index, row) in markup.inline_keyboard.iter().enumerate() {
         if row.is_empty() {
             return Err(InvalidRequest::new("Inline keyboard row cannot be empty"));
         }
-        for button in row {
+        for (column_index, button) in row.iter().enumerate() {
             validate_inline_button(button)?;
-            if matches!(
-                &button.kind,
-                InlineKeyboardButtonKind::Pay(_) | InlineKeyboardButtonKind::CallbackGame(_)
-            ) {
+            if let Some(kind) = special_button(&button.kind)
+                && (Some(kind) != special || row_index != 0 || column_index != 0)
+            {
                 return Err(InvalidRequest::new(
-                    "Payment and game buttons require a dedicated message endpoint",
+                    "Payment and game buttons are only allowed first on their dedicated endpoint",
                 ));
             }
             if business
@@ -447,6 +475,14 @@ pub(crate) fn validate_inline_markup(markup: &InlineKeyboardMarkup, business: bo
         }
     }
     Ok(())
+}
+
+fn special_button(kind: &InlineKeyboardButtonKind) -> Option<SpecialButton> {
+    match kind {
+        InlineKeyboardButtonKind::Pay(_) => Some(SpecialButton::Pay),
+        InlineKeyboardButtonKind::CallbackGame(_) => Some(SpecialButton::Game),
+        _ => None,
+    }
 }
 
 pub(crate) fn validate_markup(markup: Option<&ReplyMarkup>, business: bool) -> Result<(), InvalidRequest> {

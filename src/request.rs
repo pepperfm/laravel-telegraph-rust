@@ -118,6 +118,9 @@ send_options!(
     JsonRequest<SendContact>,
     JsonRequest<SendVenue>,
     JsonRequest<SendDice>,
+    JsonRequest<SendPoll>,
+    JsonRequest<SendGame>,
+    JsonRequest<SendInvoice>,
 );
 
 macro_rules! caption_options {
@@ -428,3 +431,106 @@ timestamp_option!(BanChatMember, until, until_date, false);
 timestamp_option!(RestrictChatMember, until, until_date, false);
 
 options!(JsonRequest<PromoteChatMember>; is_anonymous(value: bool) => is_anonymous, can_manage_chat(value: bool) => can_manage_chat, can_post_messages(value: bool) => can_post_messages, can_edit_messages(value: bool) => can_edit_messages, can_delete_messages(value: bool) => can_delete_messages, can_post_stories(value: bool) => can_post_stories, can_edit_stories(value: bool) => can_edit_stories, can_delete_stories(value: bool) => can_delete_stories, can_manage_video_chats(value: bool) => can_manage_video_chats, can_restrict_members(value: bool) => can_restrict_members, can_promote_members(value: bool) => can_promote_members, can_change_info(value: bool) => can_change_info, can_invite_users(value: bool) => can_invite_users, can_pin_messages(value: bool) => can_pin_messages, can_manage_topics(value: bool) => can_manage_topics);
+
+timestamp_option!(SendPoll, close_at, close_date, false);
+options!(JsonRequest<SendPoll>;
+    anonymous(value: bool) => is_anonymous,
+    multiple_answers(value: bool) => allows_multiple_answers,
+    explanation(value: impl Into<String>) => explanation,
+    open_period(value: u16) => open_period,
+    closed(value: bool) => is_closed,
+);
+impl PendingRequest<JsonRequest<SendPoll>> {
+    pub fn quiz(mut self, correct_index: u8) -> Self {
+        self.0 = self.0.type_(PollType::Quiz).correct_option_id(correct_index);
+        self
+    }
+
+    pub fn reply_markup(mut self, markup: impl Into<ReplyMarkup>) -> Self {
+        self.0 = self.0.reply_markup(markup.into());
+        self
+    }
+
+    pub(crate) fn validate_poll(self) -> Self {
+        self.validate_with(|req| {
+            use teloxide_core::requests::HasPayload;
+            crate::poll::validate_poll(req.payload_ref())
+        })
+    }
+}
+impl PendingRequest<JsonRequest<StopPoll>> {
+    pub fn reply_markup(mut self, markup: InlineKeyboardMarkup) -> Self {
+        self.0 = self.0.reply_markup(markup);
+        self
+    }
+    pub(crate) fn validate_poll_stop(self) -> Self {
+        self.validate_with(|req| {
+            use teloxide_core::requests::HasPayload;
+            crate::poll::validate_poll_stop(req.payload_ref())
+        })
+    }
+}
+
+options!(JsonRequest<AnswerInlineQuery>; cache_time(value: u32) => cache_time, personal(value: bool) => is_personal, next_offset(value: impl Into<String>) => next_offset, button(value: InlineQueryResultsButton) => button);
+impl PendingRequest<JsonRequest<AnswerInlineQuery>> {
+    pub(crate) fn validate_inline_answer(self) -> Self {
+        self.validate_with(|req| {
+            use teloxide_core::requests::HasPayload;
+            crate::inline::validate_answer(req.payload_ref())
+        })
+    }
+}
+
+macro_rules! invoice_options {
+    ($payload:ty) => {
+        options!(JsonRequest<$payload>;
+            provider_token(value: impl Into<String>) => provider_token,
+            max_tip_amount(value: u32) => max_tip_amount,
+            provider_data(value: impl Into<String>) => provider_data,
+            need_name(value: bool) => need_name,
+            need_phone_number(value: bool) => need_phone_number,
+            need_email(value: bool) => need_email,
+            need_shipping_address(value: bool) => need_shipping_address,
+            send_phone_number_to_provider(value: bool) => send_phone_number_to_provider,
+            send_email_to_provider(value: bool) => send_email_to_provider,
+            flexible(value: bool) => is_flexible,
+        );
+        impl PendingRequest<JsonRequest<$payload>> {
+            pub fn suggested_tips(mut self, amounts: impl IntoIterator<Item = u32>) -> Self {
+                self.0 = self.0.suggested_tip_amounts(amounts);
+                self
+            }
+        }
+    };
+}
+
+invoice_options!(SendInvoice);
+invoice_options!(CreateInvoiceLink);
+options!(JsonRequest<SendInvoice>; reply_markup(value: InlineKeyboardMarkup) => reply_markup, start_parameter(value: impl Into<String>) => start_parameter, photo_url(value: url::Url) => photo_url, photo_size(value: u32) => photo_size, photo_width(value: u32) => photo_width, photo_height(value: u32) => photo_height);
+options!(JsonRequest<CreateInvoiceLink>; business_connection(value: BusinessConnectionId) => business_connection_id, subscription_period(value: Seconds) => subscription_period);
+options!(JsonRequest<SendGame>; reply_markup(value: InlineKeyboardMarkup) => reply_markup);
+options!(JsonRequest<SetGameScore>; force(value: bool) => force, disable_edit_message(value: bool) => disable_edit_message);
+options!(JsonRequest<SetGameScoreInline>; force(value: bool) => force, disable_edit_message(value: bool) => disable_edit_message);
+options!(JsonRequest<AnswerShippingQuery>; error_message(value: impl Into<String>) => error_message);
+impl PendingRequest<JsonRequest<AnswerShippingQuery>> {
+    pub fn shipping_options(mut self, values: impl IntoIterator<Item = ShippingOption>) -> Self {
+        self.0 = self.0.shipping_options(values);
+        self
+    }
+}
+macro_rules! payment_validate {
+    ($payload:ty, $method:ident) => {
+        impl PendingRequest<JsonRequest<$payload>> {
+            pub(crate) fn $method(self) -> Self {
+                self.validate_with(|req| {
+                    use teloxide_core::requests::HasPayload;
+                    crate::payment::$method(req.payload_ref())
+                })
+            }
+        }
+    };
+}
+payment_validate!(SendInvoice, validate_invoice);
+payment_validate!(CreateInvoiceLink, validate_invoice_link);
+payment_validate!(SendGame, validate_game);
+payment_validate!(AnswerShippingQuery, validate_shipping);

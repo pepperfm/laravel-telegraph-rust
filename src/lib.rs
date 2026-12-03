@@ -10,12 +10,15 @@ mod error;
 mod files;
 mod handler;
 mod inbound;
+mod inline;
 mod keyboard;
 mod members;
 mod message;
 mod models;
 mod notification;
 mod operations;
+mod payment;
+mod poll;
 mod polling;
 mod provider;
 mod request;
@@ -42,12 +45,14 @@ pub use teloxide_core::types as telegram_types;
 pub use webhook::{Command, parse_command, verify_webhook_secret};
 
 pub use teloxide_core::types::{
-    AllowedUpdate, BusinessConnectionId, ButtonRequest, CallbackQueryId, ChatAction, ChatId, CopyTextButton, DiceEmoji,
-    FileId, ForceReply, InlineKeyboardButton, InlineKeyboardButtonKind, InlineKeyboardMarkup, InputFile, InputMedia,
-    InputMediaAnimation, InputMediaAudio, InputMediaDocument, InputMediaPhoto, InputMediaVideo, KeyboardButton,
-    KeyboardButtonPollType, KeyboardMarkup, KeyboardRemove, LinkPreviewOptions, LivePeriod, LoginUrl, Message,
-    MessageEntity, MessageId, ParseMode, PreCheckoutQueryId, ReplyMarkup, ReplyParameters, Seconds, ThreadId, True,
-    Update, UpdateId, WebAppInfo, WebhookInfo,
+    AllowedUpdate, BusinessConnection, BusinessConnectionId, ButtonRequest, CallbackQueryId, ChatAction, ChatId,
+    CopyTextButton, DiceEmoji, FileId, ForceReply, InlineKeyboardButton, InlineKeyboardButtonKind,
+    InlineKeyboardMarkup, InlineQueryId, InlineQueryResult, InlineQueryResultsButton, InputFile, InputMedia,
+    InputMediaAnimation, InputMediaAudio, InputMediaDocument, InputMediaPhoto, InputMediaVideo, InputPollOption,
+    KeyboardButton, KeyboardButtonPollType, KeyboardMarkup, KeyboardRemove, LabeledPrice, LinkPreviewOptions,
+    LivePeriod, LoginUrl, Message, MessageEntity, MessageId, ParseMode, Poll, PollType, PreCheckoutQueryId,
+    RefundedPayment, ReplyMarkup, ReplyParameters, Seconds, ShippingOption, ShippingQueryId, SuccessfulPayment,
+    TelegramTransactionId, ThreadId, True, Update, UpdateId, UserId, WebAppInfo, WebhookInfo,
 };
 
 pub mod prelude {

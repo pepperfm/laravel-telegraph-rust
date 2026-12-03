@@ -109,3 +109,5 @@ The test runner uses disposable PostgreSQL databases and mock Telegram requests.
 ## License
 
 [MIT](LICENSE)
+\n
+Advanced interactions include native polls/quizzes, inline query results, invoices, shipping/pre-checkout answers, Stars refunds/subscription links, game sending/scores and business connection lookup. See [usage](docs/usage.md#advanced-interactions) and [compatibility](docs/compatibility.md) for checked combinations and pinned SDK gaps. Rich Messages and newer style/direct-message fields are not supported by the installed SDK.

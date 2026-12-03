@@ -175,6 +175,16 @@ impl ScopedChat {
 }
 
 impl Telegraph {
+    pub fn business_connection(
+        &self,
+        connection: BusinessConnectionId,
+    ) -> Result<PendingRequest<JsonRequest<GetBusinessConnection>>, InvalidRequest> {
+        if connection.0.trim().is_empty() {
+            return Err(InvalidRequest::new("Business connection ID cannot be empty"));
+        }
+        Ok(PendingRequest::new(self.sdk().get_business_connection(connection)))
+    }
+
     pub fn read_business_message(
         &self,
         connection: BusinessConnectionId,

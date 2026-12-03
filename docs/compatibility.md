@@ -440,3 +440,33 @@ M5 local gate: 75 unit/integration tests (including 3 isolated PostgreSQL scenar
 M5 review-fix gate: 77 unit/integration tests (including 3 isolated PostgreSQL scenarios), 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. Query classification guard and cross-origin redirect regression failed before the fixes and passed afterward. Cache backend failures and invalid scope IDs are tested. Explicit identity/credential reads use the writer; no physical read replica tested. Reqwest 0.12 is now a direct dependency at the already locked SDK version, without a second transport. Default SDK transport rejects redirects and disables Referer; injected SDK clients remain caller-configured. No schema or queue payload changes.
 
 M5 second review fixes: accept only HTTP 200 without Content-Range and reject changed final URL; stream bounded bytes using the existing SDK HTTP client because native Download discards response status. Native GetFile remains unchanged. Preserve slash-separated path segments and configured endpoint prefix. Explicit identity lookups use one writer query, rejecting ambiguous legacy bot identities. Regression failed before fix and passed afterward; 79 unit/integration tests including 3 isolated PG scenarios, 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. No live Telegram, physical replica, Redis or S3 validation. Caller-supplied SDK transport policy remains caller responsibility. Re-review pending.
+
+
+## M6 — Advanced interactions (supported subset; 2026-12-03)
+
+| Capability | Native mapping and evidence |
+|---|---|
+| Poll/quiz and stop | SendPoll, StopPoll, InputPollOption, PollType; tests/polls.rs. Single correct index and 5–600-second legacy duration; 12 options as documented in Bot API 9.1, despite stale SDK comment. Native custom emoji entities, scoped requests, keyboard restrictions and invalid requests checked before HTTP. |
+| Inline queries | AnswerInlineQuery, all 20 InlineQueryResult enum variants, InlineQueryResultsButton; tests/inline.rs. Heterogeneous results, unique IDs, pagination, result keyboard and start parameter. Existing M3 typed handlers verified in tests/inbound.rs. |
+| Payments and Stars | SendInvoice, CreateInvoiceLink, AnswerPreCheckoutQuery, AnswerShippingQuery, RefundStarPayment; tests/payments.rs. Native LabeledPrice unsigned minor units, Stars-specific checks, optional provider data/credentials, subscription period and application-owned authorization. SuccessfulPayment and RefundedPayment are native types. |
+| Games | SendGame, SetGameScore, SetGameScoreInline, native InlineQueryResultGame; tests/payments.rs and tests/inline.rs. Special keyboard button first on the matching endpoint only. |
+| Business | Native GetBusinessConnection, M1 business-scoped send/edit/pin/read/delete, M3 connection/message/deleted-message handlers. tests/payments.rs, tests/m1.rs, tests/inbound.rs. No new business account financial operations are invoked. |
+
+### Task 30: SDK and upstream reconciliation
+
+Installed source: teloxide-core 0.13.0, rust-version 1.82. The latest published version listed at https://docs.rs/crate/teloxide-core/latest is also 0.13.0; the crate documentation states Bot API 9.1 support (https://docs.rs/teloxide-core/latest/teloxide_core/). Official Bot API changelog: https://core.telegram.org/bots/api-changelog. No newer released candidate is available in that listing; unreleased Git revisions are not verified candidates and were not selected. No upgrade or feature/dependency changes were made. A future upgrade must separately verify its MSRV, dependency resolution, payload/response types, serde compatibility and external consumer build.
+
+| Gap | Installed SDK evidence and disposition |
+|---|---|
+| Rich messages | No RichMessage, RichBlock, RichText, InputRichMessage or sendRichMessage payload/types. Official Bot API 10.1 (2026-06-11) added these; later changes extend blocks and embedded buttons. The upstream PHP rich factories cannot map to native Rust types at present. Task 31 BLOCKED. |
+| Button style and icon | Neither InlineKeyboardButton nor KeyboardButton contains style or icon_custom_emoji_id. Official later Bot API added them. M2 deferred feature remains BLOCKED; no invented JSON fields. |
+| Direct-message permissions and routing | No can_manage_direct_messages in ChatAdministratorRights/ChatMemberAdministrator/PromoteChatMember; no direct_messages_topic_id on send payloads. Official Bot API 9.2 introduced these. M4 deferred capability remains BLOCKED. |
+| Poll drift | Pinned SendPoll has correct_option_id, u16 open_period and no newer multiple-correct/options/media fields. Official later API uses correct_option_ids and longer intervals. The adapter validates and tests the pinned native wire shape; no live server compatibility claim. |
+| Game scores | SetGameScore chat_id is u32 rather than signed ChatId; out-of-range IDs fail locally. GetGameHighScores declares output True rather than Vec<GameHighScore>; no wrapper claiming successful high score retrieval. |
+| Payment price | LabeledPrice amount is u32; negative price components cannot be expressed natively. Currency-specific/provider restrictions remain server checks. |
+
+Tasks 27–30 concern the implemented and inventoried subset. Full M6 acceptance (Task 32) depends on Task 31 and a user-approved exclusion or a verified SDK supporting required capabilities. The unsupported features have not been marked complete or silently removed from scope.
+
+M6 supported-subset gate: 90 unit/integration tests (including 3 separately executed disposable PostgreSQL scenarios), 2 doctests, external consumer, fmt/check/strict and extra Clippy/build/diff PASS. Eleven added tests cover native wire contracts and rejected combinations. No live Telegram/payment or full M6 parity claim. Tasks 27–30 complete, Tasks 31–32 blocked pending SDK/exclusion decision.
+
+M6 review fixes: common validation for native inline invoice content across result variants, correct Pay/Game markup selection, poll validation moved into poll.rs, typed Invoice/Game response fixtures, documented caller-owned personalized caching policy. Both regressions failed before fix and passed afterward. Full local gate PASS: 93 unit/integration tests including 3 isolated PG scenarios, 2 doctests, consumer, fmt/check/strict and extra Clippy/build/diff; no warnings. Tasks 31–32 remain BLOCKED by SDK limitations. Re-review pending; no live Telegram or payments.

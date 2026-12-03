@@ -47,4 +47,4 @@
 
 ## Next
 
-M5 implemented and locally verified; independent review pending. Next development milestone: M6 — Advanced Telegram interactions. M6 Task 30 revisits button styles and direct-message administrator permission. 26/42 tasks complete under the agreed scope.
+M5 implemented, reviewed and committed (ccb009b). M6 supported subset implemented; the required Rich Messages and newer button/direct-message fields remain blocked by the installed SDK. M6 cannot be marked complete without a verified SDK or an approved exclusion. Tasks 27–30 complete, 31–32 blocked (30/42 total). Supported subset local gate PASS after review fixes: 93 tests + 2 doctests. Independent M6 work can be reviewed and committed separately; M7 tasks not depending on rich messages may proceed.
