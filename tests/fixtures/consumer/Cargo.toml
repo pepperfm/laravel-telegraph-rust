@@ -1,0 +1,10 @@
+[package]
+name = "telegraph-consumer-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+laravel-telegraph = { path = "../../.." }
+laravel = { package = "laravel-rust", version = "=0.1.4", default-features = false, features = ["database-postgres"] }
+url = "2"

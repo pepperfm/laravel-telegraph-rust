@@ -2,16 +2,20 @@ use teloxide_core::{
     Bot,
     payloads::{SetChatMenuButtonSetters, SetWebhookSetters},
     requests::Requester,
-    types::{ChatAction, ChatId, InputFile, MenuButton, Message, MessageId, ParseMode, WebAppInfo},
+    types::{
+        BusinessConnectionId, ChatAction, ChatId, InputFile, MenuButton, Message, MessageId, ParseMode, ThreadId,
+        WebAppInfo,
+    },
 };
 use url::Url;
 
-use crate::{Error, MessageRequest, Result};
+use crate::{AttachmentLimits, CheckedMessageRequest, Error, MessageRequest, Result};
 
 #[derive(Clone)]
 pub struct Telegraph {
-    bot: Bot,
-    parse_mode: Option<ParseMode>,
+    pub(crate) bot: Bot,
+    pub(crate) parse_mode: Option<ParseMode>,
+    attachment_limits: AttachmentLimits,
 }
 
 impl Telegraph {
@@ -23,12 +27,22 @@ impl Telegraph {
         Self {
             bot,
             parse_mode: Some(ParseMode::Html),
+            attachment_limits: AttachmentLimits::default(),
         }
     }
 
     pub fn default_parse_mode(mut self, mode: Option<ParseMode>) -> Self {
         self.parse_mode = mode;
         self
+    }
+
+    pub fn with_attachment_limits(mut self, limits: AttachmentLimits) -> Self {
+        self.attachment_limits = limits;
+        self
+    }
+
+    pub fn attachment_limits(&self) -> &AttachmentLimits {
+        &self.attachment_limits
     }
 
     /// Access the original SDK for methods not covered by this adapter.
@@ -76,12 +90,26 @@ impl Chat {
         self.id
     }
 
+    /// Address a forum thread without changing the original chat.
+    pub fn in_thread(&self, id: ThreadId) -> ScopedChat {
+        ScopedChat::new(self.clone()).in_thread(id)
+    }
+
+    /// Send on behalf of a business connection without changing the original chat.
+    pub fn in_business(&self, id: BusinessConnectionId) -> ScopedChat {
+        ScopedChat::new(self.clone()).in_business(id)
+    }
+
     pub fn message(&self, text: impl Into<String>) -> MessageRequest {
         MessageRequest::new(self.clone(), text.into(), self.client.parse_mode)
     }
 
     pub fn html(&self, text: impl Into<String>) -> MessageRequest {
         self.message(text).parse_mode(Some(ParseMode::Html))
+    }
+
+    pub fn markdown_v2(&self, text: impl Into<String>) -> MessageRequest {
+        self.message(text).parse_mode(Some(ParseMode::MarkdownV2))
     }
 
     #[allow(deprecated)]
@@ -112,6 +140,65 @@ impl Chat {
             client: self.client.clone(),
             chat_id: Some(self.id),
         }
+    }
+}
+
+/// A chat with explicit message scope. Only operations supporting that scope are exposed.
+///
+/// Telegram still validates whether the destination permits the selected thread or business connection.
+///
+/// ```compile_fail
+/// use laravel_telegraph::{Telegraph, ChatId, MessageId, ThreadId};
+/// let chat = Telegraph::new("123:FIXTURE").chat(ChatId(123));
+/// let scoped = chat.in_thread(ThreadId(MessageId(7)));
+/// // Deletion has no thread parameter and must use the unscoped chat.
+/// let _ = scoped.delete_message(MessageId(1));
+/// ```
+#[derive(Clone)]
+pub struct ScopedChat {
+    pub(crate) chat: Chat,
+    pub(crate) thread: Option<ThreadId>,
+    pub(crate) business: Option<BusinessConnectionId>,
+}
+
+impl ScopedChat {
+    pub(crate) fn new(chat: Chat) -> Self {
+        Self {
+            chat,
+            thread: None,
+            business: None,
+        }
+    }
+
+    pub fn id(&self) -> ChatId {
+        self.chat.id()
+    }
+
+    pub fn in_thread(mut self, id: ThreadId) -> Self {
+        self.thread = Some(id);
+        self
+    }
+
+    pub fn in_business(mut self, id: BusinessConnectionId) -> Self {
+        self.business = Some(id);
+        self
+    }
+
+    pub fn message(&self, text: impl Into<String>) -> CheckedMessageRequest {
+        CheckedMessageRequest::new(self.chat.message(text).with_scope(self.thread, self.business.clone()))
+    }
+
+    pub fn html(&self, text: impl Into<String>) -> CheckedMessageRequest {
+        self.message(text).parse_mode(Some(ParseMode::Html))
+    }
+
+    pub fn markdown_v2(&self, text: impl Into<String>) -> CheckedMessageRequest {
+        self.message(text).parse_mode(Some(ParseMode::MarkdownV2))
+    }
+
+    #[allow(deprecated)]
+    pub fn markdown(&self, text: impl Into<String>) -> CheckedMessageRequest {
+        self.message(text).parse_mode(Some(ParseMode::Markdown))
     }
 }
 

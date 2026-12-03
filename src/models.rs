@@ -53,7 +53,9 @@ impl TelegraphBot {
         if let Some(url) = &settings.api_url {
             bot = bot.set_api_url(url.clone());
         }
-        Ok(Telegraph::from_bot(bot).default_parse_mode(settings.default_parse_mode))
+        Ok(Telegraph::from_bot(bot)
+            .default_parse_mode(settings.default_parse_mode)
+            .with_attachment_limits(settings.attachment_limits.clone()))
     }
 }
 

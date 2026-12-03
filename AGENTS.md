@@ -29,6 +29,8 @@
 
 - src/lib.rs — публичный API; src/client.rs, message.rs, error.rs — транспорт.
 - src/provider.rs, models.rs, inbound.rs, webhook.rs, notification.rs — интеграция Laravel Rust.
-- database/migrations/ — opt-in migrations; tests/ — проверки; scripts/test-local.py — изолированный runner.
+- database/migrations/ — opt-in migrations; tests/ — проверки; scripts/test-local.py — изолированный runner. Внешний consumer: tests/fixtures/consumer/ (compile compatibility 0.1.0); docs/compatibility.md — инвентаризация upstream и evidence.
 - README.md — публичная документация; .ai-factory/config.yaml — настройки AI Factory; DESCRIPTION.md и ARCHITECTURE.md — контекст.
 - .ai-factory/plans/, PLAN.md и FIX_PLAN.md — локальные планы, не коммитить.
+
+- src/request.rs — typed SDK request wrapper; src/operations.rs — message operations; src/attachments.rs — media; src/edit.rs — edits; src/attachment_limits.rs — checked local file policy (imagesize); tests/m1.rs — wire contracts.

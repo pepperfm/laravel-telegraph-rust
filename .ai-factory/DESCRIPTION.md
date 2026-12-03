@@ -27,3 +27,7 @@ laravel-telegraph — небольшая Rust-библиотека интегр�
 ## Состояние
 
 M0 реализован и проверен (19 обычных + 2 интеграционных теста), коммит d3e691d. Реальный Telegram, Redis Worker и подключение библиотеки непосредственно к SP пока не проверены. M0 не означает полной совместимости с DefStudio Telegraph. Публичный README на английском, внутренний AI-контекст на русском.
+
+M1 реализован локально: typed PendingRequest, расширенное форматирование, edit/inline edit, batch/business operations и media. 31 тест + 2 compile-fail doctests, внешний consumer и полный локальный gate PASS. Не опубликовано; самостоятельное ревью перед коммитом.
+
+M1 review: добавлена согласованная зависимость imagesize 0.15.0 для автоматической проверки размеров локальных изображений. Checked *_file API использует AttachmentLimits; raw InputFile остаётся SDK escape hatch.

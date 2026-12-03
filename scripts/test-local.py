@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the complete test suite using a disposable local PostgreSQL cluster."""
+"""Run the repository test suite (requires a checkout) with disposable PostgreSQL."""
 import os
 import shutil
 import socket
@@ -20,11 +20,18 @@ def free_port():
 
 
 def main():
+    project = Path(__file__).resolve().parents[1]
+    consumer = project / "tests/fixtures/consumer"
+    if not all((consumer / name).is_file() for name in ("Cargo.toml", "Cargo.lock", "src/main.rs")):
+        raise SystemExit(
+            "The complete test gate requires a repository checkout with the consumer fixture. "
+            "For a crates.io archive, run cargo test --locked instead."
+        )
+
     for binary in ("initdb", "pg_ctl", "createdb", "cargo"):
         if not shutil.which(binary):
             raise SystemExit(f"Missing required local executable: {binary}")
 
-    project = Path(__file__).resolve().parents[1]
     port = free_port()
     env = os.environ.copy()
     # Do not let an inherited application database configuration select a real database.
@@ -35,6 +42,11 @@ def main():
             env.pop(key)
     env["DB_CONNECTION"] = "pgsql"
     env["QUEUE_CONNECTION"] = "database"
+
+    # Compile a separate downstream crate against the published API contract.
+    consumer_env = dict(env, CARGO_TARGET_DIR=str(project / "target" / "consumer"))
+    run("cargo", "check", "--locked", "--manifest-path",
+        str(consumer / "Cargo.toml"), env=consumer_env, cwd=project)
 
     with tempfile.TemporaryDirectory(prefix="telegraph-test-", dir="/tmp") as tmp:
         root = Path(tmp)

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 
-use crate::{ParseMode, WebhookContext, webhook};
+use crate::{AttachmentLimits, ParseMode, WebhookContext, webhook};
 use laravel::{
     config::{Config, Env},
     container::{Container, Registrar},
@@ -10,6 +10,8 @@ use laravel::{
 #[derive(Clone)]
 pub struct TelegraphConfig {
     pub default_parse_mode: Option<ParseMode>,
+    /// Configurable opt-in local attachment checks.
+    pub attachment_limits: AttachmentLimits,
     /// Optional trusted Bot API server; defaults to Telegram. Never set from a request.
     pub api_url: Option<url::Url>,
     /// Enable only for a fresh database. Existing DefStudio tables are reused as-is.
@@ -21,6 +23,7 @@ impl Default for TelegraphConfig {
     fn default() -> Self {
         Self {
             default_parse_mode: Some(ParseMode::Html),
+            attachment_limits: AttachmentLimits::default(),
             api_url: None,
             install_migrations: false,
             secrets: HashMap::new(),

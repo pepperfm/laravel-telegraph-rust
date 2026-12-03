@@ -1,0 +1,81 @@
+use laravel_telegraph::{
+    ChatAction, ChatId, Error, InputFile, Message, MessageId, ParseMode, Telegraph, TelegraphBot, TelegraphChat,
+    TelegraphConfig, TelegraphMessage, TelegraphRoute, TelegraphServiceProvider, WebhookContext, parse_command,
+    verify_webhook_secret,
+};
+
+#[allow(dead_code)]
+async fn old_api(
+    bot: Telegraph,
+    stored_bot: TelegraphBot,
+    stored_chat: TelegraphChat,
+    url: url::Url,
+) -> Result<(), Error> {
+    let chat = bot.clone().default_parse_mode(Some(ParseMode::Html)).chat(ChatId(123));
+    let _: ChatId = chat.id();
+    let _: Message = chat
+        .html("<b>test</b>")
+        .reply_to(MessageId(1))
+        .remove_reply_keyboard()
+        .send()
+        .await?;
+    let _: Message = chat
+        .markdown("test")
+        .photo(InputFile::file_id("fixture".into()))
+        .send()
+        .await?;
+    let _: Message = chat.message("plain").parse_mode(None).send().await?;
+    let _: Message = chat.document(InputFile::memory(b"fixture".to_vec())).await?;
+    let _: Message = chat.sticker(InputFile::file_id("fixture".into())).await?;
+    chat.delete_message(MessageId(1)).await?;
+    chat.chat_action(ChatAction::Typing).await?;
+    chat.set_menu_button().web_app("Open", url.clone()).await?;
+    bot.set_menu_button().web_app("Open", url.clone()).await?;
+    bot.register_webhook(url, "fixture-secret").await?;
+    bot.delete_webhook().await?;
+    let _ = bot.sdk();
+    let _ = stored_bot.client().await;
+    let _ = stored_chat.client().await;
+    let _ = TelegraphBot::register("123:FIXTURE", Some("Fixture")).await;
+    Ok(())
+}
+
+fn main() {
+    let _ = Telegraph::new("123:FIXTURE");
+    let _ = parse_command("/start", "fixture_bot");
+    let _ = verify_webhook_secret("fixture-secret", Some("fixture-secret"));
+    let mut config = TelegraphConfig::default();
+    config.set_webhook_secret(1, "fixture-secret");
+    let _ = TelegraphServiceProvider::new().with_webhook(|ctx: WebhookContext| async move {
+        let _ = ctx.chat();
+        let _ = ctx.command("fixture_bot");
+        Ok(())
+    });
+    let _ = TelegraphRoute::StoredChat { row_id: 1 };
+    let _ = TelegraphRoute::DirectChat {
+        bot_id: 1,
+        chat_id: 123,
+    };
+    let _ = TelegraphMessage::new("fixture");
+}
+
+#[allow(dead_code)]
+async fn m1_api(bot: Telegraph) -> Result<(), Box<dyn std::error::Error>> {
+    use laravel_telegraph::{FileId, RemoteMedia, ThreadId};
+    let chat = bot.chat(ChatId(123));
+    chat.markdown_v2("*fixture*").silent().protected().send().await?;
+    chat.text("fixture").without_preview().send().await?;
+    chat.in_thread(ThreadId(MessageId(7)))
+        .forward_from(ChatId(456), MessageId(8))?
+        .send()
+        .await?;
+    chat.document_request(InputFile::memory(b"fixture".to_vec()))
+        .caption("fixture")
+        .send()
+        .await?;
+    bot.inline_message("inline-id")
+        .edit_media(RemoteMedia::photo(FileId("fixture".into())))
+        .send()
+        .await?;
+    Ok(())
+}

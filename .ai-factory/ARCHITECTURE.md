@@ -9,8 +9,13 @@
 | Модуль | Ответственность |
 |---|---|
 | src/lib.rs | Публичный API и re-export типов |
-| src/client.rs | Telegraph, Chat, MenuRequest; вызовы SDK |
+| src/client.rs | Telegraph, Chat, ScopedChat, MenuRequest; вызовы SDK |
 | src/message.rs | Fluent builder MessageRequest и отправка |
+| src/request.rs | Typed PendingRequest над SDK, безопасное преобразование ошибок и endpoint-specific setters |
+| src/operations.rs | Text, forward/copy/delete/pin и business operations |
+| src/attachments.rs | Typed file and non-file media, albums |
+| src/attachment_limits.rs | Checked local attachment policy, bounded snapshot, automatic imagesize header probing |
+| src/edit.rs | Edit operations, InlineMessage, RemoteMedia |
 | src/error.rs | Безопасные типизированные ошибки SDK |
 | src/webhook.rs | Разбор команд, валидация и сравнение секретов |
 | src/inbound.rs | HTTP webhook, декодирование и вызов обработчика |
@@ -19,6 +24,8 @@
 | src/notification.rs | Нативная доставка Notifications и терминальные ошибки |
 | database/migrations/ | Опциональная схема для новой установки |
 | tests/ | Unit/HTTP и PostgreSQL fixtures |
+| tests/fixtures/consumer/ | Независимый consumer crate для compile compatibility 0.1.0 |
+| docs/compatibility.md | Инвентаризация pinned upstream, SDK capabilities, evidence |
 | scripts/test-local.py | Полностью локальный тестовый runner |
 
 ## Направление зависимостей
@@ -30,6 +37,8 @@
 Исходящая доставка: StoredChat по row_id либо DirectChat по bot_id и Telegram chat_id → разрешение credentials из базы → Telegraph/Chat → SDK → результат или Error. Нативный queued delivery сохраняет исходную типизацию в DeliveryFailure и помечает ошибки отправки терминальными; не гарантирует exactly-once. Не добавлять автоматические повторы без явного согласования.
 
 Входящий webhook: per-bot secret → проверка envelope → типизированный Update → загрузка бота → обработчик приложения. Повреждённые известные обновления получают 400, корректные неизвестные типы 204. Авторизация и replay/idempotency принадлежат приложению.
+
+ScopedChat отделяет thread/business scope от исходного Chat. MessageRequest и typed PendingRequest передают thread/business scope только в поддерживаемые SDK payloads; несовместимые операции отсутствуют либо отклоняются при построении/до HTTP. CheckedMessageRequest сохраняет старый unscoped MessageRequest; OperationError объединяет local validation и Error для новых операций. InlineMessage и RemoteMedia отделяют inline IDs и удалённые файлы от chat/message targets и локальных загрузок.
 
 ## Persistence и безопасность
 

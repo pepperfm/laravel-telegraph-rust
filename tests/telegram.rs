@@ -304,3 +304,174 @@ async fn provider_error_text_is_not_leaked() {
         assert!(!format!("{error} {error:?}").contains("fixture-private-value"));
     }
 }
+
+#[tokio::test]
+async fn scoped_messages_keep_thread_and_business_ids_separate_from_chat() {
+    use laravel_telegraph::{BusinessConnectionId, MessageId, ThreadId};
+
+    let server = MockServer::start().await;
+    for body in [
+        json!({"chat_id":123,"text":"thread","parse_mode":"HTML","message_thread_id":7}),
+        json!({"chat_id":123,"text":"business","parse_mode":"HTML","business_connection_id":"connection"}),
+        json!({"chat_id":123,"text":"both","parse_mode":"HTML","message_thread_id":7,"business_connection_id":"connection"}),
+        json!({"chat_id":123,"text":"plain","parse_mode":"HTML"}),
+    ] {
+        Mock::given(method("POST"))
+            .and(path_regex("(?i)/bot123:TEST/sendmessage$"))
+            .and(body_json(body))
+            .respond_with(message_response())
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let chat = client(&server).chat(ChatId(123));
+    let thread = chat.in_thread(ThreadId(MessageId(7)));
+    thread.message("thread").send().await.unwrap();
+    let business = chat.in_business(BusinessConnectionId("connection".into()));
+    business.message("business").send().await.unwrap();
+    thread
+        .in_business(BusinessConnectionId("connection".into()))
+        .message("both")
+        .send()
+        .await
+        .unwrap();
+    chat.message("plain").send().await.unwrap();
+}
+
+#[tokio::test]
+async fn scoped_photo_uses_typed_scope_in_multipart() {
+    use laravel_telegraph::{BusinessConnectionId, InputFile, MessageId, ThreadId};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path_regex("(?i)/bot123:TEST/sendphoto$"))
+        .and(|request: &wiremock::Request| {
+            let body = String::from_utf8_lossy(&request.body);
+            body.contains("name=\"message_thread_id\"\r\n\r\n7\r\n")
+                && body.contains("name=\"business_connection_id\"\r\n\r\nconnection\r\n")
+                && body.contains("name=\"chat_id\"\r\n\r\n123\r\n")
+        })
+        .respond_with(message_response())
+        .expect(1)
+        .mount(&server)
+        .await;
+    client(&server)
+        .chat(ChatId(123))
+        .in_thread(ThreadId(MessageId(7)))
+        .in_business(BusinessConnectionId("connection".into()))
+        .html("caption")
+        .photo(InputFile::url("https://example.com/photo.jpg".parse().unwrap()))
+        .send()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn m1_text_options() {
+    use laravel_telegraph::{MessageEntity, MessageId, ReplyParameters};
+    let server = MockServer::start().await;
+    for body in [
+        json!({"chat_id":123,"text":"*text*","parse_mode":"MarkdownV2","disable_notification":true,"protect_content":false,"reply_parameters":{"message_id":7}}),
+        json!({"chat_id":123,"text":"😀bold","entities":[{"type":"bold","offset":2,"length":4}],"disable_notification":false}),
+        json!({"chat_id":123,"text":"https://example.com","parse_mode":"HTML","link_preview_options":{"is_disabled":true}}),
+    ] {
+        Mock::given(method("POST"))
+            .and(path_regex("(?i)/bot123:TEST/sendmessage$"))
+            .and(body_json(body))
+            .respond_with(message_response())
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let chat = client(&server).chat(ChatId(123));
+    chat.markdown_v2("*text*")
+        .silent()
+        .protect_content(false)
+        .reply_parameters(ReplyParameters::new(MessageId(7)))
+        .send()
+        .await
+        .unwrap();
+    chat.message("😀bold")
+        .entities([MessageEntity::bold(2, 4)])
+        .disable_notification(false)
+        .send()
+        .await
+        .unwrap();
+    chat.text("https://example.com").without_preview().send().await.unwrap();
+}
+
+#[tokio::test]
+async fn m1_edit_and_forward() {
+    use laravel_telegraph::{MessageId, ThreadId, True};
+    let server = MockServer::start().await;
+    for (endpoint, body) in [
+        (
+            "editmessagetext",
+            json!({"chat_id":123,"message_id":7,"text":"edited","parse_mode":"HTML"}),
+        ),
+        (
+            "forwardmessage",
+            json!({"chat_id":123,"from_chat_id":456,"message_id":7,"message_thread_id":9}),
+        ),
+    ] {
+        Mock::given(method("POST"))
+            .and(path_regex(format!("(?i)/bot123:TEST/{endpoint}$")))
+            .and(body_json(body))
+            .respond_with(message_response())
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path_regex("(?i)/bot123:TEST/editmessagecaption$"))
+        .and(body_json(json!({"inline_message_id":"inline-id","caption":""})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok":true,"result":true})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let bot = client(&server);
+    let chat = bot.chat(ChatId(123));
+    assert_eq!(chat.edit(MessageId(7), "edited").send().await.unwrap().id.0, 42);
+    let _: True = bot
+        .inline_message("inline-id")
+        .edit_caption(Some(String::new()))
+        .send()
+        .await
+        .unwrap();
+    chat.in_thread(ThreadId(MessageId(9)))
+        .forward_from(ChatId(456), MessageId(7))
+        .unwrap()
+        .send()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn m1_media_and_batch_validation() {
+    use laravel_telegraph::{InputFile, InputMedia, InputMediaPhoto, MessageId};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path_regex("(?i)/bot123:TEST/sendvoice$"))
+        .and(|r: &wiremock::Request| {
+            let b = String::from_utf8_lossy(&r.body);
+            b.contains("voice-fixture") && b.contains("voice.ogg")
+        })
+        .respond_with(message_response())
+        .expect(1)
+        .mount(&server)
+        .await;
+    let chat = client(&server).chat(ChatId(123));
+    chat.voice(InputFile::memory(b"voice-fixture".to_vec()).file_name("voice.ogg"))
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        chat.media_group(vec![InputMedia::Photo(InputMediaPhoto::new(InputFile::file_id(
+            "first-photo".into()
+        )))])
+        .is_err()
+    );
+    assert!(
+        chat.copy_messages_from(ChatId(456), vec![MessageId(8), MessageId(7)])
+            .is_err()
+    );
+}
