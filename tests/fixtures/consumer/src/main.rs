@@ -79,3 +79,26 @@ async fn m1_api(bot: Telegraph) -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     Ok(())
 }
+
+#[allow(dead_code)]
+async fn m2_api(bot: Telegraph) -> laravel_telegraph::OperationResult<()> {
+    use laravel_telegraph::{Button, CallbackData, CallbackQueryId, Keyboard, ReplyButton, ReplyKeyboard};
+    let kb = Keyboard::new()
+        .row([Button::action("Go", "go")?.param("id", 42)?])?
+        .build()?;
+    let chat = bot.chat(ChatId(123));
+    chat.message("fixture").reply_markup(kb.clone()).send().await?;
+    chat.replace_keyboard(MessageId(7), kb).send().await?;
+    bot.inline_message("inline").delete_keyboard().send().await?;
+    let reply = ReplyKeyboard::new()
+        .row([ReplyButton::contact("Phone")?])?
+        .resize(true)
+        .build()?;
+    chat.text("fixture").reply_markup(reply).send().await?;
+    bot.answer_callback(CallbackQueryId("fixture".into()))
+        .text("OK")
+        .send()
+        .await?;
+    let _ = CallbackData::decode("action:go;id:42")?;
+    Ok(())
+}

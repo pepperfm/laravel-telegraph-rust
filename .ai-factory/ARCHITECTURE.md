@@ -47,3 +47,7 @@ telegraph_bots и telegraph_chats совместимы со схемой SP; т�
 ## Тестирование
 
 Unit-тесты для команд и классификации; Wiremock для HTTP-контрактов; отдельные свежая и legacy PostgreSQL базы, штатный database queue worker. Проверки из AGENTS.md обязательны. Не считать fixture доказательством end-to-end parity SP. Расширять структуру только при появлении реальной сложности.
+
+M2: src/callback.rs — strict legacy action codec; src/keyboard.rs — native markup builders, layout and validation; existing request/message/edit modules handle transport and callback answers. No separate Telegram client or DTO layer. Button style remains an SDK gap.
+
+M2 keyboard layout groups distinguish explicit rows from consecutive weighted additions; default row widths use exact integer ratios. Request constructors assign final validation; setters only change the typed SDK payload. Special payment/game buttons are rejected on current ordinary message operations; dedicated endpoint handling is deferred to M6.

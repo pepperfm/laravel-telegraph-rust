@@ -2,7 +2,7 @@ use teloxide_core::{
     payloads::{SendMessageSetters, SendPhotoSetters},
     requests::Requester,
     types::{
-        BusinessConnectionId, InputFile, KeyboardRemove, Message, MessageEntity, MessageId, ParseMode, ReplyParameters,
+        BusinessConnectionId, InputFile, Message, MessageEntity, MessageId, ParseMode, ReplyMarkup, ReplyParameters,
         ThreadId,
     },
 };
@@ -16,7 +16,7 @@ pub struct MessageRequest {
     text: String,
     parse_mode: Option<ParseMode>,
     photo: Option<InputFile>,
-    remove_keyboard: bool,
+    markup: Option<ReplyMarkup>,
     reply: Option<ReplyParameters>,
     entities: Option<Vec<MessageEntity>>,
     silent: Option<bool>,
@@ -32,7 +32,7 @@ impl MessageRequest {
             text,
             parse_mode,
             photo: None,
-            remove_keyboard: false,
+            markup: None,
             reply: None,
             entities: None,
             silent: None,
@@ -60,8 +60,14 @@ impl MessageRequest {
     }
 
     pub fn remove_reply_keyboard(mut self) -> Self {
-        self.remove_keyboard = true;
+        self.markup = Some(ReplyMarkup::kb_remove());
         self
+    }
+
+    /// Select a single reply markup, replacing any previous selection.
+    pub fn reply_markup(mut self, markup: impl Into<ReplyMarkup>) -> CheckedMessageRequest {
+        self.markup = Some(markup.into());
+        CheckedMessageRequest::new(self)
     }
 
     pub fn reply_to(mut self, message_id: MessageId) -> Self {
@@ -124,8 +130,8 @@ impl MessageRequest {
             if let Some(protected) = self.protected {
                 request = request.protect_content(protected);
             }
-            if self.remove_keyboard {
-                request = request.reply_markup(KeyboardRemove::new());
+            if let Some(markup) = self.markup {
+                request = request.reply_markup(markup);
             }
             if let Some(reply) = reply {
                 request = request.reply_parameters(reply);
@@ -152,8 +158,8 @@ impl MessageRequest {
         if let Some(protected) = self.protected {
             request = request.protect_content(protected);
         }
-        if self.remove_keyboard {
-            request = request.reply_markup(KeyboardRemove::new());
+        if let Some(markup) = self.markup {
+            request = request.reply_markup(markup);
         }
         if let Some(reply) = reply {
             request = request.reply_parameters(reply);
@@ -180,6 +186,10 @@ impl CheckedMessageRequest {
     pub fn remove_reply_keyboard(self) -> Self {
         Self(self.0.remove_reply_keyboard())
     }
+    pub fn reply_markup(self, markup: impl Into<ReplyMarkup>) -> Self {
+        self.0.reply_markup(markup)
+    }
+
     pub fn reply_to(self, id: MessageId) -> Self {
         Self(self.0.reply_to(id))
     }
@@ -204,11 +214,7 @@ impl CheckedMessageRequest {
 
     pub async fn send(self) -> crate::OperationResult<Message> {
         let business = self.0.business.is_some();
-        if business && self.0.remove_keyboard {
-            return Err(
-                crate::request::InvalidRequest("Business messages do not support removing reply keyboards").into(),
-            );
-        }
+        crate::keyboard::validate_markup(self.0.markup.as_ref(), business)?;
         crate::request::validate_business_reply(business, self.0.reply.as_ref())?;
         Ok(self.0.send().await?)
     }

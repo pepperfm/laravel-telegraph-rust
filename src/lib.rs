@@ -1,10 +1,12 @@
 //! A fluent Telegram Bot API adapter backed by teloxide-core.
 mod attachment_limits;
 mod attachments;
+mod callback;
 mod client;
 mod edit;
 mod error;
 mod inbound;
+mod keyboard;
 mod message;
 mod models;
 mod notification;
@@ -14,10 +16,12 @@ mod request;
 mod webhook;
 
 pub use attachment_limits::AttachmentLimits;
+pub use callback::CallbackData;
 pub use client::{Chat, MenuRequest, ScopedChat, Telegraph};
 pub use edit::{InlineMessage, RemoteMedia};
 pub use error::{Error, Result};
 pub use inbound::{WebhookContext, receive_webhook};
+pub use keyboard::{Button, Keyboard, ReplyButton, ReplyKeyboard};
 pub use message::{CheckedMessageRequest, MessageRequest};
 pub use models::{TelegraphBot, TelegraphChat};
 pub use notification::{DeliveryFailure, TelegraphChannel, TelegraphMessage, TelegraphRoute};
@@ -26,9 +30,11 @@ pub use request::{InvalidRequest, OperationError, OperationResult, PendingReques
 pub use webhook::{Command, parse_command, verify_webhook_secret};
 
 pub use teloxide_core::types::{
-    BusinessConnectionId, ChatAction, ChatId, DiceEmoji, FileId, InlineKeyboardMarkup, InputFile, InputMedia,
-    InputMediaAnimation, InputMediaAudio, InputMediaDocument, InputMediaPhoto, InputMediaVideo, LinkPreviewOptions,
-    LivePeriod, Message, MessageEntity, MessageId, ParseMode, ReplyParameters, Seconds, ThreadId, True, Update,
+    BusinessConnectionId, ButtonRequest, CallbackQueryId, ChatAction, ChatId, CopyTextButton, DiceEmoji, FileId,
+    ForceReply, InlineKeyboardButton, InlineKeyboardButtonKind, InlineKeyboardMarkup, InputFile, InputMedia,
+    InputMediaAnimation, InputMediaAudio, InputMediaDocument, InputMediaPhoto, InputMediaVideo, KeyboardButton,
+    KeyboardButtonPollType, KeyboardMarkup, KeyboardRemove, LinkPreviewOptions, LivePeriod, LoginUrl, Message,
+    MessageEntity, MessageId, ParseMode, ReplyMarkup, ReplyParameters, Seconds, ThreadId, True, Update, WebAppInfo,
 };
 
 pub mod prelude {

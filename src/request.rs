@@ -96,13 +96,6 @@ macro_rules! send_options {
             reply_parameters(value: ReplyParameters) => reply_parameters,
         );
         impl PendingRequest<$request> {
-            pub(crate) fn validate_reply(self) -> Self {
-                self.validate_with(|request| {
-                    use teloxide_core::requests::HasPayload;
-                    let payload = request.payload_ref();
-                    validate_business_reply(payload.business_connection_id.is_some(), payload.reply_parameters.as_ref())
-                })
-            }
             pub fn silent(self) -> Self { self.disable_notification(true) }
             pub fn protected(self) -> Self { self.protect_content(true) }
             pub fn reply_to(self, id: MessageId) -> Self { self.reply_parameters(ReplyParameters::new(id)) }
@@ -242,18 +235,103 @@ options!(JsonRequest<ForwardMessage>; disable_notification(value: bool) => disab
 options!(JsonRequest<ForwardMessages>; disable_notification(value: bool) => disable_notification, protect_content(value: bool) => protect_content);
 options!(JsonRequest<CopyMessage>; disable_notification(value: bool) => disable_notification, protect_content(value: bool) => protect_content, video_start_timestamp(value: Seconds) => video_start_timestamp, show_caption_above_media(value: bool) => show_caption_above_media, reply_parameters(value: ReplyParameters) => reply_parameters);
 options!(JsonRequest<CopyMessages>; disable_notification(value: bool) => disable_notification, protect_content(value: bool) => protect_content, remove_caption(value: bool) => remove_caption);
-options!(JsonRequest<EditMessageText>; reply_markup(value: InlineKeyboardMarkup) => reply_markup);
-options!(JsonRequest<EditMessageTextInline>; reply_markup(value: InlineKeyboardMarkup) => reply_markup);
-options!(JsonRequest<EditMessageCaption>; reply_markup(value: InlineKeyboardMarkup) => reply_markup, show_caption_above_media(value: bool) => show_caption_above_media);
-options!(JsonRequest<EditMessageCaptionInline>; reply_markup(value: InlineKeyboardMarkup) => reply_markup);
-options!(MultipartRequest<EditMessageMedia>; reply_markup(value: InlineKeyboardMarkup) => reply_markup);
-options!(MultipartRequest<EditMessageMediaInline>; reply_markup(value: InlineKeyboardMarkup) => reply_markup);
+options!(JsonRequest<EditMessageCaption>; show_caption_above_media(value: bool) => show_caption_above_media);
+
+// Only endpoints that accept ReplyMarkup receive these methods. The final
+// check includes reply validation regardless of the order of setters.
+macro_rules! markup_options {
+    ($($request:ty),+ $(,)?) => {$(
+        impl PendingRequest<$request> {
+            pub(crate) fn validate_reply(self) -> Self {
+                self.validate_with(|req| {
+                    use teloxide_core::requests::HasPayload;
+                    let p = req.payload_ref();
+                    let business = p.business_connection_id.is_some();
+                    validate_business_reply(business, p.reply_parameters.as_ref())?;
+                    crate::keyboard::validate_markup(p.reply_markup.as_ref(), business)
+                })
+            }
+
+            pub fn reply_markup(mut self, markup: impl Into<ReplyMarkup>) -> Self {
+                self.0 = self.0.reply_markup(markup.into());
+                self
+            }
+        }
+    )+};
+}
+
+markup_options!(
+    JsonRequest<SendMessage>,
+    MultipartRequest<SendPhoto>,
+    MultipartRequest<SendDocument>,
+    MultipartRequest<SendSticker>,
+    MultipartRequest<SendAudio>,
+    MultipartRequest<SendVoice>,
+    MultipartRequest<SendVideo>,
+    MultipartRequest<SendVideoNote>,
+    MultipartRequest<SendAnimation>,
+    JsonRequest<SendLocation>,
+    JsonRequest<SendContact>,
+    JsonRequest<SendVenue>,
+    JsonRequest<SendDice>,
+);
+
+impl PendingRequest<MultipartRequest<SendMediaGroup>> {
+    pub(crate) fn validate_reply(self) -> Self {
+        self.validate_with(|req| {
+            use teloxide_core::requests::HasPayload;
+            let p = req.payload_ref();
+            validate_business_reply(p.business_connection_id.is_some(), p.reply_parameters.as_ref())
+        })
+    }
+}
+
+macro_rules! inline_markup_options {
+    ($($request:ty),+ $(,)?) => {$(
+        impl PendingRequest<$request> {
+            pub(crate) fn validate_edit_markup(self) -> Self {
+                self.validate_with(|req| {
+                    use teloxide_core::requests::HasPayload;
+                    let p = req.payload_ref();
+                    if let Some(markup) = &p.reply_markup {
+                        crate::keyboard::validate_inline_markup(markup, p.business_connection_id.is_some())?;
+                    }
+                    Ok(())
+                })
+            }
+
+            pub fn reply_markup(mut self, markup: InlineKeyboardMarkup) -> Self {
+                self.0 = self.0.reply_markup(markup);
+                self
+            }
+        }
+    )+};
+}
+inline_markup_options!(
+    JsonRequest<EditMessageText>,
+    JsonRequest<EditMessageTextInline>,
+    JsonRequest<EditMessageCaption>,
+    JsonRequest<EditMessageCaptionInline>,
+    MultipartRequest<EditMessageMedia>,
+    MultipartRequest<EditMessageMediaInline>,
+    JsonRequest<EditMessageReplyMarkup>,
+    JsonRequest<EditMessageReplyMarkupInline>,
+);
+
+options!(JsonRequest<AnswerCallbackQuery>; text(value: impl Into<String>) => text, show_alert(value: bool) => show_alert, url(value: url::Url) => url, cache_time(value: u32) => cache_time);
 
 impl PendingRequest<JsonRequest<CopyMessage>> {
+    pub fn reply_markup(mut self, markup: impl Into<ReplyMarkup>) -> Self {
+        self.0 = self.0.reply_markup(markup.into());
+        self
+    }
+
     pub(crate) fn validate_copy_reply(self) -> Self {
         self.validate_with(|req| {
             use teloxide_core::requests::HasPayload;
-            validate_business_reply(false, req.payload_ref().reply_parameters.as_ref())
+            let p = req.payload_ref();
+            validate_business_reply(false, p.reply_parameters.as_ref())?;
+            crate::keyboard::validate_markup(p.reply_markup.as_ref(), false)
         })
     }
 }

@@ -45,4 +45,4 @@
 
 ## Next
 
-M1 re-review before commit. M2 — Keyboards & interactive controls, Tasks 9–12 in the unified plan; button style SDK capability remains a separate decision.
+M2 supported subset (Tasks 9–11) implemented; full local gate passed. Re-review before commit. Task 12 and full M2 remain open because teloxide-core 0.13.0 does not support button styles. M3 independent tasks may proceed after approval, without marking M2 fully complete.

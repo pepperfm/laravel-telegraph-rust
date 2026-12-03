@@ -31,3 +31,5 @@ M0 реализован и проверен (19 обычных + 2 интегр�
 M1 реализован локально: typed PendingRequest, расширенное форматирование, edit/inline edit, batch/business operations и media. 31 тест + 2 compile-fail doctests, внешний consumer и полный локальный gate PASS. Не опубликовано; самостоятельное ревью перед коммитом.
 
 M1 review: добавлена согласованная зависимость imagesize 0.15.0 для автоматической проверки размеров локальных изображений. Checked *_file API использует AttachmentLimits; raw InputFile остаётся SDK escape hatch.
+
+M2 supported subset implemented locally: native keyboard builders and markup, strict legacy CallbackData codec, callback answers. Style support blocked by SDK; M2 not fully complete.

@@ -142,3 +142,35 @@ async fn send_document(bot: &Telegraph) -> OperationResult<()> {
 ```
 
 All eight local attachment types have checked `*_file` methods on Chat and ScopedChat. For album or edit media, pass a checked `InputFile` from `attachment_limits()` to the native media builder. The helpers read a bounded snapshot of a trusted regular file, and `imagesize` probes photo/thumbnail dimensions automatically. This is header inspection, not full image decoding. Prepare files off async executor threads if needed. Raw SDK `InputFile` methods remain available for existing file IDs, URLs, streams and caller-managed uploads; their contents are opaque and are not inspected automatically. Use checked local-path methods when enforcing local policy. Do not pass untrusted filesystem paths.
+
+## Keyboards and callback data
+
+Inline and reply keyboard builders produce the native teloxide markup types. For a legacy Telegraph action use a strict, ordered codec (for example `action:subscribe;id:42`), not JSON. Raw callbacks remain available separately.
+
+```rust
+use laravel_telegraph::{Button, ChatId, Keyboard, OperationResult, Telegraph};
+
+async fn send_choices(bot: &Telegraph) -> OperationResult<()> {
+    let keyboard = Keyboard::new()
+        .row([
+            Button::action("Subscribe", "subscribe")?.param("id", 42)?,
+            Button::url("Website", "https://example.com".parse().map_err(|_| laravel_telegraph::InvalidRequest::new("Invalid URL"))?)?,
+        ])?
+        .build()?;
+    bot.chat(ChatId(123))
+        .message("Choose an option")
+        .reply_markup(keyboard)
+        .send().await?;
+    Ok(())
+}
+```
+
+`CallbackData::decode` validates the legacy format and exposes `action()`, `get(key)` and ordered fields. It rejects ambiguous separators, duplicate keys, missing actions and data outside 1–64 UTF-8 bytes. The codec is not authorization: handlers must independently authorize every action and parameter.
+
+`row()` preserves explicit row boundaries; `buttons()` packs consecutive additions together by percentage width (default 100), `chunk()` explicitly regroups them and `flatten()` creates one button per row. `replace()` / `delete()` operate on all matching labels and repack weighted additions. Replacement inherits the previous width unless explicitly specified. Explicit row groups stay separate; a wider replacement can split its own group. Equal default row widths use exact integer ratios rather than floating-point rounding. `from_markup()` retains native rows; RTL reverses each row at build time. This intentionally avoids PHP floating-point width packing and mutation of unrelated layout.
+
+`ReplyKeyboard` supports text, contact, location, regular poll, quiz and Web App buttons, plus persistent/resize/one-time/selective options and 1–64-character placeholders. `reply_markup()` accepts native inline/reply keyboard, force reply or keyboard removal. Choosing another markup replaces the previous selection. Known Business restrictions and malformed markup are checked before HTTP; Telegram still decides chat-type-specific eligibility and authorization. Albums do not expose markup.
+
+Use `chat.replace_keyboard(message_id, markup)` / `chat.delete_keyboard(message_id)` or the equivalents on `bot.inline_message(inline_id)` for previously sent inline markup. `bot.answer_callback(CallbackQueryId(id))` supports text, alert, URL and cache time without requiring a message ID. Payment/game buttons are rejected by ordinary send/edit operations before HTTP; dedicated endpoint support belongs to M6.
+
+Button style is not exposed: the pinned and current published teloxide-core 0.13.0 has no style field. Full M2 parity remains open until an SDK-supported implementation or an explicitly approved exclusion is available.

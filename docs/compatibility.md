@@ -363,3 +363,24 @@ M1 local gate: 31 regular/integration tests and 2 compile-fail doctests passed. 
 Latest M1 verification: 34 regular/integration tests (including both isolated PostgreSQL tests), 2 compile-fail doctests, locked consumer 0.1.4 and fresh consumer 0.1.5, Rustfmt, check, strict/additional Clippy and build passed. Only imagesize 0.15.0 added to the main lockfile. No live Telegram or Redis verification.
 
 Final M1 minor fixes: CheckedMessageRequest validates advanced reply parameters for scoped and unscoped messages/photos before HTTP, preserving the published reply_to and send signatures. Repository-only test gate fails clearly when the consumer fixture is absent. Full gate: 35 unit/integration tests and 2 compile-fail doctests passed.
+
+## M2 supported keyboard implementation
+
+| Upstream capability | Rust entry point | Evidence |
+|---|---|---|
+| Button action/param and callback decode | CallbackData, Button::action/param/raw_callback | tests/keyboards.rs legacy_callback_codec_preserves_order_and_php_trim; exact legacy bytes, duplicates, malformed and Unicode boundaries |
+| Inline button URL/Web App/login/inline switch/copy text | Button native constructors, from_native | tests/keyboards.rs native_inline_layout_and_button_types, additional_inline_button_kinds_and_weighted_layout |
+| Keyboard row/chunk/buttons/replace/delete/flatten/RTL/fromArray | Keyboard and ReplyKeyboard, from_markup/build | tests/keyboards.rs; explicit row boundaries, weighted buttons packing, all duplicate labels replaced/deleted, round-trip |
+| ReplyButton contact/location/poll/quiz/Web App and options | ReplyButton, ReplyKeyboard | tests/keyboards.rs reply_keyboard_layout_options_and_round_trip |
+| keyboard/replyKeyboard/forceReply/removeReplyKeyboard | CheckedMessageRequest and PendingRequest reply_markup, old remove_reply_keyboard | tests/keyboard_transport.rs; native message/photo/dice/copy payloads, local Business/length checks |
+| replace/delete sent keyboard | Chat, ScopedChat, InlineMessage replace_keyboard/delete_keyboard | tests/keyboard_transport.rs; business chat ID vs inline ID and native Message/True |
+| Callback reply | Telegraph::answer_callback, typed CallbackQueryId | tests/keyboard_transport.rs; text/alert/cache without message ID |
+| Button and ReplyButton style | BLOCKED: no native SDK field | pinned teloxide-core 0.13.0; cargo search on 2026-12-03 reports 0.13.0 current. No fabricated fields, raw transport, dependency changes or approved exclusion |
+
+Explicit row groups are preserved; consecutive weighted additions repack together, replacement inherits unspecified width and explicit width changes reflow the group, and deletion repacks weighted additions. Equal default row widths use exact integer ratios. Markup selection is exclusive, last explicit setter wins. Raw callbacks have length validation; legacy decoding is strict and typed handler authorization remains M3. Chat-type-specific restrictions that cannot be inferred from ChatId are validated by Telegram. Styles remain the Task 12 blocker; do not mark M2 complete.
+
+M2 supported-subset gate: 42 unit/integration tests including both isolated PostgreSQL scenarios, 2 compile-fail doctests, external consumer, fmt/check/strict and additional Clippy/build/diff passed. No live Telegram calls. Full M2 style parity remains blocked.
+
+M2 review fixes: consecutive buttons() additions and replacement widths corrected for both keyboard builders; ordinary send/edit paths reject Pay/CallbackGame, dedicated support remains M6. Final reply/markup validation assigned at request construction, setters only update payload. Callback answer tests cover absent text, URL, explicit false/zero, empty ID and Unicode length boundaries.
+
+M2 review-fix gate: 45 unit/integration tests, 2 compile-fail doctests, independent consumer and complete local quality gate passed. No dependency changes or live Telegram requests.

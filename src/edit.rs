@@ -12,7 +12,7 @@ impl Chat {
         if let Some(mode) = self.client.parse_mode {
             req = req.parse_mode(mode);
         }
-        PendingRequest::new(req)
+        PendingRequest::new(req).validate_edit_markup()
     }
     pub fn edit_caption(
         &self,
@@ -23,10 +23,10 @@ impl Chat {
         if let Some(caption) = caption {
             req = req.caption(caption);
         }
-        PendingRequest::new(req)
+        PendingRequest::new(req).validate_edit_markup()
     }
     pub fn edit_media(&self, id: MessageId, media: InputMedia) -> PendingRequest<MultipartRequest<EditMessageMedia>> {
-        PendingRequest::new(self.client.sdk().edit_message_media(self.id, id, media))
+        PendingRequest::new(self.client.sdk().edit_message_media(self.id, id, media)).validate_edit_markup()
     }
 }
 
@@ -44,7 +44,7 @@ impl ScopedChat {
         if let Some(business) = &self.business {
             req = req.business_connection_id(business.clone());
         }
-        Ok(PendingRequest::new(req))
+        Ok(PendingRequest::new(req).validate_edit_markup())
     }
     pub fn edit_caption(
         &self,
@@ -59,7 +59,7 @@ impl ScopedChat {
         if let Some(business) = &self.business {
             req = req.business_connection_id(business.clone());
         }
-        Ok(PendingRequest::new(req))
+        Ok(PendingRequest::new(req).validate_edit_markup())
     }
     pub fn edit_media(
         &self,
@@ -71,7 +71,7 @@ impl ScopedChat {
         if let Some(business) = &self.business {
             req = req.business_connection_id(business.clone());
         }
-        Ok(PendingRequest::new(req))
+        Ok(PendingRequest::new(req).validate_edit_markup())
     }
 }
 
@@ -96,17 +96,17 @@ impl InlineMessage {
         if let Some(mode) = self.bot.parse_mode {
             req = req.parse_mode(mode);
         }
-        PendingRequest::new(req)
+        PendingRequest::new(req).validate_edit_markup()
     }
     pub fn edit_caption(&self, caption: Option<String>) -> PendingRequest<JsonRequest<EditMessageCaptionInline>> {
         let mut req = self.bot.sdk().edit_message_caption_inline(self.id.clone());
         if let Some(caption) = caption {
             req = req.caption(caption);
         }
-        PendingRequest::new(req)
+        PendingRequest::new(req).validate_edit_markup()
     }
     pub fn edit_media(&self, media: RemoteMedia) -> PendingRequest<MultipartRequest<EditMessageMediaInline>> {
-        PendingRequest::new(self.bot.sdk().edit_message_media_inline(self.id.clone(), media.0))
+        PendingRequest::new(self.bot.sdk().edit_message_media_inline(self.id.clone(), media.0)).validate_edit_markup()
     }
 }
 
@@ -218,5 +218,71 @@ impl RemoteMedia {
             }
         }
         self
+    }
+}
+
+impl Chat {
+    pub fn replace_keyboard(
+        &self,
+        id: MessageId,
+        markup: InlineKeyboardMarkup,
+    ) -> PendingRequest<JsonRequest<EditMessageReplyMarkup>> {
+        PendingRequest::new(self.client.sdk().edit_message_reply_markup(self.id, id))
+            .validate_edit_markup()
+            .reply_markup(markup)
+    }
+
+    pub fn delete_keyboard(&self, id: MessageId) -> PendingRequest<JsonRequest<EditMessageReplyMarkup>> {
+        self.replace_keyboard(id, InlineKeyboardMarkup::default())
+    }
+}
+
+impl ScopedChat {
+    pub fn replace_keyboard(
+        &self,
+        id: MessageId,
+        markup: InlineKeyboardMarkup,
+    ) -> Result<PendingRequest<JsonRequest<EditMessageReplyMarkup>>, InvalidRequest> {
+        self.edit_scope()?;
+        let mut req = self.chat.client.sdk().edit_message_reply_markup(self.chat.id, id);
+        if let Some(business) = &self.business {
+            req = req.business_connection_id(business.clone());
+        }
+        Ok(PendingRequest::new(req).validate_edit_markup().reply_markup(markup))
+    }
+
+    pub fn delete_keyboard(
+        &self,
+        id: MessageId,
+    ) -> Result<PendingRequest<JsonRequest<EditMessageReplyMarkup>>, InvalidRequest> {
+        self.replace_keyboard(id, InlineKeyboardMarkup::default())
+    }
+}
+
+impl InlineMessage {
+    pub fn replace_keyboard(
+        &self,
+        markup: InlineKeyboardMarkup,
+    ) -> PendingRequest<JsonRequest<EditMessageReplyMarkupInline>> {
+        PendingRequest::new(self.bot.sdk().edit_message_reply_markup_inline(self.id.clone()))
+            .validate_edit_markup()
+            .reply_markup(markup)
+    }
+
+    pub fn delete_keyboard(&self) -> PendingRequest<JsonRequest<EditMessageReplyMarkupInline>> {
+        self.replace_keyboard(InlineKeyboardMarkup::default())
+    }
+}
+
+impl Telegraph {
+    pub fn answer_callback(&self, id: CallbackQueryId) -> PendingRequest<JsonRequest<AnswerCallbackQuery>> {
+        PendingRequest::new(self.sdk().answer_callback_query(id)).validate_with(|req| {
+            use teloxide_core::requests::HasPayload;
+            let p = req.payload_ref();
+            if p.callback_query_id.0.is_empty() || p.text.as_ref().is_some_and(|text| text.chars().count() > 200) {
+                return Err(InvalidRequest::new("Invalid callback query ID or answer text length"));
+            }
+            Ok(())
+        })
     }
 }
