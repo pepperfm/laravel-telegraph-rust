@@ -1,0 +1,7 @@
+/target/
+.idea
+.vscode
+.zend
+.codex
+.claude
+.agents

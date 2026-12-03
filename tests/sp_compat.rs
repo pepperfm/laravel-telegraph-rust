@@ -1,0 +1,197 @@
+use laravel::{db, notification, notification::Receives, testing::prelude::*};
+use laravel_telegraph::{
+    TelegraphBot, TelegraphChannel, TelegraphChat, TelegraphConfig, TelegraphMessage, TelegraphRoute,
+    TelegraphServiceProvider,
+};
+use std::sync::{Arc, Mutex};
+use wiremock::{
+    Mock, MockServer, ResponseTemplate,
+    matchers::{body_json, method, path_regex},
+};
+
+struct Recipient(TelegraphRoute);
+impl Receives<TelegraphChannel> for Recipient {
+    fn route(&self) -> Option<TelegraphRoute> {
+        Some(self.0)
+    }
+}
+struct Alert(&'static str);
+#[notification]
+impl Alert {
+    #[via(TelegraphChannel)]
+    fn telegram(&self, _: &Recipient) -> TelegraphMessage {
+        TelegraphMessage::new(self.0)
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated empty PostgreSQL database"]
+async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
+    let url = std::env::var("TELEGRAPH_TEST_DATABASE_URL").expect("isolated PostgreSQL URL");
+    let server = MockServer::start().await;
+    let endpoint = server.uri().parse().unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let recorded = seen.clone();
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("DB_CONNECTION", "pgsql")
+        .with_env("DATABASE_URL", url)
+        .with_env("QUEUE_CONNECTION", "database")
+        .with_providers(|providers| {
+            providers.add(TelegraphServiceProvider::new().with_webhook(move |ctx| {
+                let recorded = recorded.clone();
+                async move {
+                    let chat = ctx.chat().map(|chat| chat.id.0);
+                    let command = ctx
+                        .command("sp_bot")
+                        .map(|c| (c.name.to_owned(), c.arguments.to_owned()));
+                    recorded.lock().unwrap().push((ctx.bot.id, chat, command));
+                    Ok(())
+                }
+            }));
+        })
+        .with_config(move |config, _| {
+            let config = config.section_mut::<TelegraphConfig>();
+            config.api_url = Some(endpoint);
+            config.set_webhook_secret(41, "secret-41");
+            config.set_webhook_secret(43, "secret-43");
+        })
+        .create();
+    app.boot().await?;
+    app.scope(async || {
+        let tables = db::query!("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")
+            .scalar::<i64>().await?;
+        assert_eq!(tables, Some(0), "fixture requires an empty disposable database");
+        for statement in include_str!("fixtures/sp_schema.sql").split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            db::default_connection()?.query(statement).statement().await?;
+        }
+        db::query!("INSERT INTO telegraph_bots (id, token, name) VALUES (41, '123:OLD', 'SP'), (43, '456:OTHER', 'Other')").statement().await?;
+        db::query!("INSERT INTO telegraph_chats (id, chat_id, name, type, from_user, telegraph_bot_id) VALUES (42, '-100123', 'original', 'channel', '{{\"id\":123}}'::jsonb, 41)").statement().await?;
+        db::query!("INSERT INTO users (id, telegraph_chat_id) VALUES ('00000000-0000-0000-0000-000000000001', 42)").statement().await?;
+        let registered = TelegraphBot::register("789:FIXTURE", Some("New bot")).await?;
+        assert_eq!(registered.name.as_deref(), Some("New bot"));
+        assert!(!format!("{registered:?}").contains("789:FIXTURE"));
+        assert!(serde_json::to_value(&registered).unwrap().get("token").is_none());
+        assert!(registered.created_at.is_some());
+        let duplicate = TelegraphBot::register("789:FIXTURE", None).await.unwrap_err();
+        assert!(!format!("{duplicate} {duplicate:?}").contains("789:FIXTURE"));
+        assert!(TelegraphBot::register("invalid", None).await.is_err());
+        let chat = TelegraphChat::find(42).await?.unwrap();
+        assert_eq!(chat.chat_id, "-100123");
+        assert_eq!(chat.chat_type.as_deref(), Some("channel"));
+        assert_eq!(chat.from_user.unwrap()["id"], 123);
+        assert!(TelegraphBot::find(41).await?.is_some());
+        Ok::<_, laravel::Error>(())
+    }).await?;
+
+    let user = json!({"id":123,"is_bot":false,"first_name":"Test","username":"tester"});
+    let private = json!({"id":123,"type":"private","first_name":"Test"});
+    let channel = json!({"id":-100123,"type":"channel","title":"Channel"});
+    let message = |chat: serde_json::Value, text: &str| json!({"message_id":7,"date":1700000000,"chat":chat,"from":user,"text":text});
+    let updates = [
+        json!({"update_id":1,"message":message(private.clone(),"/start")}),
+        json!({"update_id":2,"message":message(private.clone(),"/release@sp_bot 2.7.0 release notes")}),
+        json!({"update_id":3,"message":message(private.clone(),"/start@other_bot")}),
+        json!({"update_id":4,"message":message(json!({"id":999,"type":"private","first_name":"Unknown"}),"hello")}),
+        json!({"update_id":5,"callback_query":{"id":"cb","from":user,"chat_instance":"instance","message":message(private.clone(),"hello"),"data":"test"}}),
+        json!({"update_id":6,"channel_post":message(channel.clone(),"tester")}),
+        json!({"update_id":7,"edited_channel_post":message(channel.clone(),"/release")}),
+        json!({"update_id":8,"my_chat_member":{"chat":channel,"from":user,"date":1700000000,"old_chat_member":{"user":{"id":42,"is_bot":true,"first_name":"Bot"},"status":"left"},"new_chat_member":{"user":{"id":42,"is_bot":true,"first_name":"Bot"},"status":"member"}}}),
+    ];
+    for payload in updates {
+        app.post("/api/telegraph/41/webhook")
+            .header("x-telegram-bot-api-secret-token", "secret-41")
+            .json(payload)
+            .await
+            .assert_no_content();
+    }
+    app.post("/api/telegraph/41/webhook")
+        .header("x-telegram-bot-api-secret-token", "secret-43")
+        .json(json!({"update_id":9,"message":message(private,"/start")}))
+        .await
+        .assert_status(404);
+    {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 8);
+        assert_eq!(seen[0], (41, Some(123), Some(("start".into(), "".into()))));
+        assert_eq!(seen[1].2, Some(("release".into(), "2.7.0 release notes".into())));
+        assert_eq!(seen[2].2, None);
+        assert_eq!(seen[3].1, Some(999));
+        assert_eq!(seen[4].1, Some(123));
+        for record in &seen[5..] {
+            assert_eq!(record.1, Some(-100123));
+            assert_eq!(record.2, None);
+        }
+    }
+
+    for (text, response) in [
+        ("ok", ResponseTemplate::new(200).set_body_json(json!({"ok":true,"result":{"message_id":42,"date":1700000000,"chat":{"id":-100123,"type":"channel","title":"Channel"},"text":"ok"}}))),
+        ("ambiguous", ResponseTemplate::new(502).set_body_string("broken")),
+        ("rejected", ResponseTemplate::new(400).set_body_json(json!({"ok":false,"error_code":400,"description":"Bad Request: chat not found"}))),
+    ] {
+        Mock::given(method("POST")).and(path_regex("(?i)/bot123:NEW/sendmessage$"))
+            .and(body_json(json!({"chat_id":-100123,"text":text,"parse_mode":"HTML"})))
+            .respond_with(response).expect(1).mount(&server).await;
+    }
+    Mock::given(method("POST"))
+        .and(path_regex("(?i)/bot456:OTHER/sendmessage$"))
+        .and(body_json(json!({"chat_id":42,"text":"admin","parse_mode":"HTML"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ok":true,"result":{"message_id":43,"date":1700000000,
+            "chat":{"id":42,"type":"private","first_name":"Admin"},"text":"admin"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    app.scope(async || {
+        for text in ["ok", "ambiguous", "rejected"] {
+            notification::to(&Recipient(TelegraphRoute::StoredChat { row_id: 42 }))
+                .queue(Alert(text))
+                .await?;
+        }
+        notification::to(&Recipient(TelegraphRoute::DirectChat {
+            bot_id: 43,
+            chat_id: 42,
+        }))
+        .queue(Alert("admin"))
+        .await?;
+        let count = db::query!("SELECT count(*) FROM jobs").scalar::<i64>().await?;
+        assert_eq!(count, Some(4));
+        let payloads = db::query!("SELECT payload FROM jobs").select_as::<String>().await?;
+        for payload in payloads {
+            assert!(payload.contains("telegraph"));
+            assert!(!payload.contains("123:OLD") && !payload.contains("123:NEW") && !payload.contains("456:OTHER"));
+        }
+        db::query!("UPDATE telegraph_bots SET token = '123:NEW' WHERE id = 41")
+            .statement()
+            .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    app.command("queue:work database --queue=default --stop-when-empty --sleep=0")
+        .await
+        .assert_successful();
+    app.scope(async || {
+        assert_eq!(db::query!("SELECT count(*) FROM jobs").scalar::<i64>().await?, Some(0));
+        assert_eq!(
+            db::query!("SELECT count(*) FROM failed_jobs").scalar::<i64>().await?,
+            Some(2)
+        );
+        assert_eq!(
+            db::query!("SELECT count(*) FROM users WHERE telegraph_chat_id = 42")
+                .scalar::<i64>()
+                .await?,
+            Some(1)
+        );
+        assert_eq!(
+            db::query!("SELECT count(*) FROM telegraph_chats")
+                .scalar::<i64>()
+                .await?,
+            Some(1)
+        );
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    server.verify().await;
+    Ok(())
+}

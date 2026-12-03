@@ -1,0 +1,4 @@
+# Tests may fail fast on broken fixtures and assertions.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
