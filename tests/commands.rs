@@ -1,6 +1,8 @@
 use laravel::testing::prelude::*;
 use laravel_telegraph::{TelegraphConfig, TelegraphServiceProvider};
 
+laravel::db::migrations!(fn native_queue_migrations = "tests/fixtures/native_queue_migrations");
+
 fn without_commands() -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
@@ -92,6 +94,7 @@ async fn console_crud_and_webhook_lifecycle() -> laravel::Result<()> {
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_env("DB_CONNECTION", "pgsql")
         .with_env("DATABASE_URL", database)
+        .with_migrations(native_queue_migrations())
         .with_providers(|providers| {
             providers.add(TelegraphServiceProvider::new().with_commands());
         })
@@ -123,6 +126,17 @@ async fn console_crud_and_webhook_lifecycle() -> laravel::Result<()> {
         .create();
     app.boot().await?;
     app.command("migrate --force").await.assert_successful();
+    app.command("migrate --force").await.assert_successful();
+    app.scope(async || {
+        let migration_count = laravel::db::query!("SELECT count(*) FROM migrations")
+            .scalar::<i64>().await?;
+        assert_eq!(migration_count, Some(2));
+        let queue_index = laravel::db::query!(
+            "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'jobs' AND indexdef LIKE '%(queue, id)%'"
+        ).scalar::<i64>().await?;
+        assert_eq!(queue_index, Some(1));
+        Ok::<_, laravel::Error>(())
+    }).await?;
     let result = app
         .command("telegraph:bot:create --name Fixture")
         .expects_password("Telegram bot credential", "123:FIXTURE")
@@ -244,6 +258,41 @@ async fn console_crud_and_webhook_lifecycle() -> laravel::Result<()> {
             result,
             Err(laravel_telegraph::Error::InvalidResponse | laravel_telegraph::Error::Transport)
         ));
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    Mock::given(method("POST"))
+        .and(path_regex("(?i)/sendmessage$"))
+        .and(body_json(json!({"chat_id":-100123,"text":"native-queue"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ok":true,"result":{"message_id":44,"date":1700000000,
+            "chat":{"id":-100123,"type":"channel","title":"Channel"},"text":"native-queue"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    app.scope(async || {
+        use laravel_telegraph::{TelegraphMessage, TelegraphRoute};
+        let route = TelegraphRoute::DirectChat {
+            bot_id: 1,
+            chat_id: -100123,
+        };
+        laravel::notification::to(&route)
+            .queue(TelegraphMessage::new("native-queue"))
+            .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    app.command("queue:work database --queue=default --stop-when-empty --sleep=0")
+        .await
+        .assert_successful();
+    app.scope(async || {
+        let count = laravel::db::query!("SELECT count(*) FROM jobs").scalar::<i64>().await?;
+        assert_eq!(count, Some(0));
+        let failures = laravel::db::query!("SELECT count(*) FROM failed_jobs")
+            .scalar::<i64>()
+            .await?;
+        assert_eq!(failures, Some(0));
         Ok::<_, laravel::Error>(())
     })
     .await?;

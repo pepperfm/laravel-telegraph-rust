@@ -5,7 +5,7 @@
 ## Dependency setup
 
 ~~~sh
-cargo add laravel-telegraph
+cargo add laravel-telegraph@1.1.0
 ~~~
 
 For a Laravel application use the same compatible Laravel Rust version and PostgreSQL support. The tested dependency set at this checkpoint is:
@@ -14,12 +14,12 @@ For a Laravel application use the same compatible Laravel Rust version and Postg
 |---|---|
 | Rust / Cargo | 1.100.1, aarch64-apple-darwin |
 | Declared MSRV | 1.99 (not independently tested with that exact toolchain) |
-| laravel-rust / laravel-rust-queue | 0.1.4 / 0.1.4 |
+| laravel-rust / laravel-rust-queue | 0.2.0 / 0.2.0 |
 | teloxide-core | 0.13.0 with rustls |
 | SDK HTTP client | reqwest 0.12.28 |
 | Laravel HTTP stack | reqwest 0.13.5 |
 
-The crate declares Laravel and Queue 0.1, teloxide-core 0.13 and reqwest 0.12 version ranges. The tested lockfile resolves the above versions; consumers resolve their own dependency graph. This is not a promise that every future patch combination is compatible. Keep Laravel and Queue on the same tested patch, and verify a single instance of each package in the consumer graph. Two reqwest versions are intentional: their client types are not interchangeable. The adapter's HTTP builder accepts the SDK's 0.12 type.
+The crate declares Laravel and Queue 0.2, teloxide-core 0.13 and reqwest 0.12 version ranges. The tested lockfile resolves the above versions; consumers resolve their own dependency graph. This is not a promise that every future patch combination is compatible. Keep Laravel and Queue on the same tested patch, and verify a single instance of each package in the consumer graph. For Laravel Rust 0.1.x pin `laravel-telegraph = "=1.0.1"`; a caret requirement on 1.0.1 can select the incompatible newer release. do not mix the two framework lines in one consumer. Check with `cargo tree -d` and `cargo tree -i laravel-rust`. The repository gate checks resolved framework package identities using Cargo metadata. Two reqwest versions are intentional: their client types are not interchangeable. The adapter's HTTP builder accepts the SDK's 0.12 type.
 
 ## Standalone or Laravel application
 
@@ -42,13 +42,12 @@ cargo fmt --all -- --check
 cargo check --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 python3 scripts/test-local.py
-cargo test --locked --doc
 cargo clippy --locked --all-targets -- -W clippy::unwrap_used -W clippy::expect_used -W clippy::panic
 cargo build --locked
 cargo doc --locked --no-deps
 ~~~
 
-The runner uses disposable PostgreSQL databases, an isolated Redis process and Wiremock; it also checks the old consumer API and starts the example CLI. Never run ignored integration tests against application data. In an unpacked registry archive use cargo test --locked for the non-ignored test suite; the repository-only consumer fixture is absent.
+The runner checks the dependency graph before starting services, uses disposable PostgreSQL databases, an isolated Redis process and Wiremock, runs doctests, checks the existing consumer API against Laravel Rust 0.2.0 and starts the example CLI. Never run ignored integration tests against application data. In an unpacked registry archive use cargo test --locked for the non-ignored test suite; the repository-only consumer fixture is absent.
 
 ## Release preparation
 

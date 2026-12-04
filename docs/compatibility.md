@@ -4,6 +4,24 @@
 
 **Current contract:** [capability scope](capabilities.md) supersedes historical pending/blocked labels below. SDK gaps are approved release exclusions as of 2026-12-03. The inventory is retained as research and implementation evidence, not an obligation to clone PHP or Telegram itself.
 
+## Framework compatibility (Telegraph 1.1.0 candidate, 2026-12-04)
+
+This matrix supersedes framework-version statements in the historical milestone inventory below. Manifest requirements are not a claim that every patch release has been tested.
+
+| Telegraph | Laravel Rust / Queue | Result |
+|---|---|---|
+| 1.0.1 | 0.1.4 / 0.1.4 | Historical release baseline; local fmt/check/strict Clippy and disposable PostgreSQL/Redis suite rerun successfully |
+| 1.0.1 (registry archive) | 0.1.6 / 0.1.6 | Independent provider-registration compile probe passed; runtime suite not rerun at 0.1.6 |
+| 1.0.1 (registry archive) | 0.2.0 consumer, 0.1.6 adapter | Incompatible: E0277 reproduced; distinct framework/core/queue identities |
+| 1.1.0 (candidate) | 0.2.0 / 0.2.0 | Full local gates, PostgreSQL and Redis queue integration, independent consumer and CLI |
+| 1.1.0 (candidate) | 0.2.0 with PostgreSQL, Redis, SQS | Independent provider-registration compile-only probe passed; no SQS runtime claim |
+
+The root and independent consumer lockfiles resolve a single identity for every Laravel Rust component, including the core, database, queue and macro crates. The regression guard rejects the actual split graph from the negative probe, checks the host-target resolved graph before services start, and permits the intentional reqwest 0.12.28 and 0.13.5 pair. Laravel 0.2 also changes its transitive multer dependency to 4.0.0-rc.1; the SDK remains teloxide-core 0.13.0. Rust/Cargo 1.100.1, aarch64-apple-darwin; declared MSRV 1.99 is not an exact-toolchain test.
+
+The only runtime-source change is module-level declaration of the opt-in package migrations in provider.rs. Migration names, SQL, Telegraph-owned public signatures, native notification delivery semantics, explicit writer reads, SDK transport and security contracts are retained. Public types tied to Laravel change identity with the framework; this is a breaking dependency change. Pin older consumers to the previous release. New native queue tables use the composite (queue, id) index; the test fixture exercises native migration twice and a real disposable database worker. Existing manual queue schema remains supported by the legacy test with both database and Redis workers.
+
+The upstream queue payload source, notification source and notification macro implementation have no differences between 0.1.6 and 0.2.0 in the inspected registry sources. That is source evidence, not proof of safe live mixed-version workers or old in-flight job consumption. Drain queues before an unverified upgrade. Physical read replicas, exact MSRV compiler, live Telegram, production applications, and SQS runtime are not verified. See [installation](installation.md) and [upgrade](upgrade.md).
+
 Historical research reference: DefStudio Telegraph v1.73.0, revision `805168482dd754126d89eefb2ee4c397aaa3a63b` (Composer lock and installed source checked). This is a pinned comparison baseline, not a claim about the latest version. Rust baseline: 0.1.0, teloxide-core 0.13.0, Laravel Rust and laravel-rust-queue 0.1.4.
 
 Historical implementation evidence, not a public compatibility contract. The latest entries supersede earlier milestone statuses.

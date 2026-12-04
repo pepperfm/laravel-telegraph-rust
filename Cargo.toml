@@ -1,6 +1,6 @@
 [package]
 name = "laravel-telegraph"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Fluent Telegram Bot API integration for Laravel Rust"
@@ -13,8 +13,8 @@ license = "MIT"
 exclude = [".ai-factory/", "AGENTS.md"]
 
 [dependencies]
-laravel = { package = "laravel-rust", version = "0.1", default-features = false, features = ["database-postgres"] }
-laravel_queue = { package = "laravel-rust-queue", version = "0.1" }
+laravel = { package = "laravel-rust", version = "0.2", default-features = false, features = ["database-postgres"] }
+laravel_queue = { package = "laravel-rust-queue", version = "0.2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 teloxide-core = { version = "0.13", default-features = false, features = ["rustls"] }
@@ -26,7 +26,7 @@ tokio = { version = "1", features = ["time"] }
 reqwest = { version = "0.12", default-features = false }
 
 [dev-dependencies]
-laravel = { package = "laravel-rust", version = "0.1", default-features = false, features = ["redis"] }
+laravel = { package = "laravel-rust", version = "0.2", default-features = false, features = ["redis"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6"
 

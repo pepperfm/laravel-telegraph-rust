@@ -24,6 +24,19 @@ impl Alert {
     }
 }
 
+async fn schema_snapshot() -> laravel::Result<Vec<String>> {
+    db::query!(
+        "SELECT concat_ws('|', 'column', table_name, column_name, udt_name, is_nullable, column_default) AS definition
+         FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'migrations'
+         UNION ALL
+         SELECT concat_ws('|', 'index', tablename, indexname, indexdef)
+         FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'migrations'
+         ORDER BY 1"
+    )
+    .select_as::<String>()
+    .await
+}
+
 #[tokio::test]
 #[ignore = "requires an isolated empty PostgreSQL database"]
 async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
@@ -39,6 +52,7 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
         .with_env("DB_CONNECTION", "pgsql")
         .with_env("DATABASE_URL", url)
         .with_env("QUEUE_CONNECTION", driver.clone())
+        .with_env("DB_STICKY", "false")
         .with_providers(|providers| {
             providers.add(TelegraphServiceProvider::new().with_webhook(move |ctx| {
                 let recorded = recorded.clone();
@@ -68,13 +82,14 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
     };
     let app = builder.create();
     app.boot().await?;
-    app.scope(async || {
+    let schema = app.scope(async || {
         let tables = db::query!("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")
             .scalar::<i64>().await?;
         assert_eq!(tables, Some(0), "fixture requires an empty disposable database");
         for statement in include_str!("fixtures/sp_schema.sql").split(';').map(str::trim).filter(|s| !s.is_empty()) {
             db::default_connection()?.query(statement).statement().await?;
         }
+        let schema = schema_snapshot().await?;
         db::query!("INSERT INTO telegraph_bots (id, token, name) VALUES (41, '123:OLD', 'SP'), (43, '456:OTHER', 'Other')").statement().await?;
         db::query!("INSERT INTO telegraph_chats (id, chat_id, name, type, from_user, telegraph_bot_id) VALUES (42, '-100123', 'original', 'channel', '{{\"id\":123}}'::jsonb, 41)").statement().await?;
         db::query!("INSERT INTO users (id, telegraph_chat_id) VALUES ('00000000-0000-0000-0000-000000000001', 42)").statement().await?;
@@ -96,8 +111,10 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
         assert_eq!(chat.chat_type.as_deref(), Some("channel"));
         assert_eq!(chat.from_user.unwrap()["id"], 123);
         assert!(TelegraphBot::find(41).await?.is_some());
-        Ok::<_, laravel::Error>(())
+        Ok::<_, laravel::Error>(schema)
     }).await?;
+    // The existing application schema must not run the opt-in package migration.
+    app.command("migrate --force").await.assert_successful();
 
     let user = json!({"id":123,"is_bot":false,"first_name":"Test","username":"tester"});
     let private = json!({"id":123,"type":"private","first_name":"Test"});
@@ -256,6 +273,7 @@ async fn existing_sp_schema_webhook_and_real_queue() -> laravel::Result<()> {
         })
         .send(TelegraphMessage::new("admin"))
         .await?;
+        assert_eq!(schema_snapshot().await?, schema);
         Ok::<_, laravel::Error>(())
     })
     .await?;

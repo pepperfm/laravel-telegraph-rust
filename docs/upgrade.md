@@ -2,6 +2,14 @@
 
 [Previous: Security](security.md) · [Back to README](../README.md) · [Next: Compatibility](compatibility.md)
 
+## From Telegraph 1.0.1 to the Laravel Rust 0.2 release
+
+This Telegraph release targets Laravel Rust 0.2.0 (manifest requirement `0.2`). This is a breaking dependency change: the provider, notifications, models and errors use types belonging to the framework's own crate graph. For applications on Laravel Rust 0.1.x pin `laravel-telegraph = "=1.0.1"` (not a caret range). Do not mix the lines.
+
+Upgrade the application's Laravel Rust and any direct Laravel Queue dependency together with `laravel-telegraph = "1.1.0"`. Review Laravel Rust's 0.2 upgrade guide: its migrations macro now declares a function at module level rather than an expression. Telegraph uses the new declaration internally; the opt-in flag and package migration names and SQL are unchanged. Apply the same macro change to your application's own migration declarations as needed. Check `cargo tree -d`, `cargo tree -i laravel-rust` and compile the application; duplicated Laravel core crates can lead to E0277 even when the provider implementation exists.
+
+Laravel Rust 0.2 enables sticky database reads by default and changes the native fresh database queue index to `(queue, id)`. These do not require new Telegraph migrations; the adapter retains explicit writer reads for identity and credentials. Existing queue schemas can remain in place. Review framework defaults in your own application. Drain existing queued notifications before switching framework lines unless cross-version job compatibility has been verified for your deployment. Do not run old and new workers against the same queue during an unverified rolling upgrade.
+
 ## From 0.1.0 or 0.2.0
 
 The reviewed candidate preserves the original message/photo, document/sticker, chat action, menu, webhook, model and notification entry points. The separate consumer crate compiles representative published 0.1.0 calls. New typed builders return OperationResult where appropriate; the original direct methods retain their return types. The supported dependency versions and SDK limits are documented in [installation](installation.md) and [capabilities](capabilities.md).

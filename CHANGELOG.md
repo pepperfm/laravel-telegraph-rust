@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — 2026-12-04
+
+- **Breaking:** target Laravel Rust and Queue 0.2 instead of 0.1. Existing 0.1 applications must pin Telegraph to `=1.0.1`.
+- Register package migrations using the native module-level macro. Preserve the opt-in setting, migration identity and existing schema.
+- Preserve Telegraph-owned public entry points and SDK dependencies. Add a resolved-framework graph guard and fresh native queue migration/worker regression coverage to the local test gate.
+- Update the compatibility and upgrade guides; do not infer support for all future framework releases.
+
 ## 1.0.1
 
 - Add crates.io search keywords, categories, documentation and README metadata.

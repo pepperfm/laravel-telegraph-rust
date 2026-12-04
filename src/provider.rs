@@ -7,6 +7,8 @@ use laravel::{
     foundation::ServiceProvider,
 };
 
+laravel::db::migrations!(fn telegraph_migrations = "database/migrations");
+
 type ClientBuilder = dyn Fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder + Send + Sync;
 
 #[derive(Clone)]
@@ -153,7 +155,7 @@ impl ServiceProvider for TelegraphServiceProvider {
             crate::commands::register(app);
         }
         if app.config().section::<TelegraphConfig>().install_migrations {
-            app.migrations().add(laravel::db::migrations!("database/migrations"));
+            app.migrations().add(telegraph_migrations());
         }
         if let Some(handler) = self.handler.clone() {
             app.singleton(move |_| {

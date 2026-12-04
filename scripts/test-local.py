@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the repository test suite (requires a checkout) with disposable PostgreSQL and Redis."""
+import json
 import os
 import shutil
 import socket
@@ -12,6 +13,37 @@ from pathlib import Path
 
 def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
+
+
+def framework_packages(metadata):
+    """Reject multiple package identities for any resolved Laravel Rust component."""
+    resolved = {node["id"] for node in metadata["resolve"]["nodes"]}
+    family = {}
+    for package in metadata["packages"]:
+        name = package["name"]
+        if package["id"] in resolved and (name == "laravel-rust" or name.startswith("laravel-rust-")):
+            family.setdefault(name, []).append(package)
+    for name in ("laravel-rust", "laravel-rust-core", "laravel-rust-queue"):
+        if name not in family:
+            raise ValueError(f"Missing resolved framework package: {name}")
+    for name, packages in sorted(family.items()):
+        if len(packages) != 1:
+            raise ValueError(f"Split framework package {name}: " + ", ".join(p["id"] for p in packages))
+        if not packages[0]["version"].startswith("0.2."):
+            raise ValueError(f"Unexpected framework version: {packages[0]['id']}")
+    return {name: packages[0]["id"] for name, packages in family.items()}
+
+
+def check_framework_graph(manifest, env, cwd, host):
+    metadata = subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--format-version", "1",
+         "--filter-platform", host, "--manifest-path", str(manifest)],
+        env=env, cwd=cwd,
+    )
+    try:
+        return framework_packages(json.loads(metadata))
+    except ValueError as error:
+        raise SystemExit(f"{manifest}: {error}") from error
 
 
 def free_port():
@@ -29,7 +61,11 @@ def main():
             "For a crates.io archive, run cargo test --locked instead."
         )
 
-    for binary in ("initdb", "pg_ctl", "createdb", "redis-server", "cargo"):
+    # Laravel's for_testing() reads these files before applying explicit overrides.
+    if any((project / name).exists() for name in (".env", ".env.testing")):
+        raise SystemExit("Local gate requires a library checkout without .env or .env.testing.")
+
+    for binary in ("initdb", "pg_ctl", "createdb", "redis-server", "cargo", "rustc"):
         if not shutil.which(binary):
             raise SystemExit(f"Missing required local executable: {binary}")
 
@@ -46,6 +82,15 @@ def main():
             env.pop(key)
     env["DB_CONNECTION"] = "pgsql"
     env["QUEUE_CONNECTION"] = "database"
+
+    host = next(line.removeprefix("host: ") for line in
+                subprocess.check_output(["rustc", "-vV"], text=True, env=env).splitlines()
+                if line.startswith("host: "))
+    root_graph = check_framework_graph(project / "Cargo.toml", env, project, host)
+    consumer_graph = check_framework_graph(consumer / "Cargo.toml", env, project, host)
+    if any(root_graph.get(name) != package_id for name, package_id in consumer_graph.items()):
+        raise SystemExit("Library and consumer resolve different Laravel Rust package identities.")
+    print("Laravel Rust dependency graph check passed.", flush=True)
 
     # Compile a separate downstream crate against the published API contract.
     consumer_env = dict(env, CARGO_TARGET_DIR=str(project / "target" / "consumer"))
@@ -115,6 +160,7 @@ def main():
                     raise SystemExit(f"Consumer CLI missing command: {name}")
             print("Consumer CLI smoke test passed.", flush=True)
             run("cargo", "test", "--locked", "--all-targets", env=env, cwd=project)
+            run("cargo", "test", "--locked", "--doc", env=env, cwd=project)
             for target, database, driver in (
                 ("laravel", "telegraph_fresh", "database"),
                 ("sp_compat", "telegraph_legacy", "database"),
