@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 — 2026-12-11
+
+- **Breaking dependency change:** target Laravel Rust and Queue 0.3 instead of 0.2. Existing Laravel Rust 0.2 applications should pin Telegraph to `=1.1.0`.
+- Adopt the unified database transaction type in the opt-in migration without changing its identity or schema. Update the independent consumer and resolved-framework graph guard.
+
 ## 1.1.0 — 2026-12-04
 
 - **Breaking:** target Laravel Rust and Queue 0.2 instead of 0.1. Existing 0.1 applications must pin Telegraph to `=1.0.1`.

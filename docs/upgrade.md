@@ -2,6 +2,10 @@
 
 [Previous: Security](security.md) · [Back to README](../README.md) · [Next: Compatibility](compatibility.md)
 
+## Upcoming Laravel Rust 0.3 support
+
+The development branch targets Laravel Rust and Queue 0.3. Laravel Rust 0.2 applications must retain Telegraph `=1.1.0`. Upgrade all framework crates together; do not mix the 0.2 and 0.3 graphs. The new framework database layer replaces SQLx, including the migration signature `&mut Transaction<'_>`. Telegraph's migration identity and table definitions are unchanged. Review the upstream 0.3 upgrade guide and verify existing schemas and queue behavior in an isolated environment before deployment.
+
 ## From Telegraph 1.0.1 to the Laravel Rust 0.2 release
 
 This Telegraph release targets Laravel Rust 0.2.0 (manifest requirement `0.2`). This is a breaking dependency change: the provider, notifications, models and errors use types belonging to the framework's own crate graph. For applications on Laravel Rust 0.1.x pin `laravel-telegraph = "=1.0.1"` (not a caret range). Do not mix the lines.

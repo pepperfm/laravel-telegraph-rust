@@ -4,6 +4,10 @@
 
 **Current contract:** [capability scope](capabilities.md) supersedes historical pending/blocked labels below. SDK gaps are approved release exclusions as of 2026-12-03. The inventory is retained as research and implementation evidence, not an obligation to clone PHP or Telegram itself.
 
+## Framework compatibility (Telegraph 1.2.0, 2026-12-11)
+
+Laravel Rust and Queue 0.3.0, Rust/Cargo 1.100.1 (aarch64-apple-darwin), teloxide-core 0.13.0 and reqwest 0.12.28. Full local gate passed on the updated dependency graph before the package version bump: fmt, check, strict Clippy, isolated PostgreSQL and Redis integration, independent consumer and CLI, doctests and build. The opt-in migration changes only the transaction type. No existing mixed-version queues, SQS runtime, live Telegram or production deployment were verified.
+
 ## Framework compatibility (Telegraph 1.1.0 candidate, 2026-12-04)
 
 This matrix supersedes framework-version statements in the historical milestone inventory below. Manifest requirements are not a claim that every patch release has been tested.
