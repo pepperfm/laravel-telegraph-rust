@@ -29,7 +29,7 @@ def framework_packages(metadata):
     for name, packages in sorted(family.items()):
         if len(packages) != 1:
             raise ValueError(f"Split framework package {name}: " + ", ".join(p["id"] for p in packages))
-        if not packages[0]["version"].startswith("0.3."):
+        if not packages[0]["version"].startswith("0.7."):
             raise ValueError(f"Unexpected framework version: {packages[0]['id']}")
     return {name: packages[0]["id"] for name, packages in family.items()}
 

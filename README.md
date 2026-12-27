@@ -13,10 +13,10 @@ Looking for the Go adapter? See [Laravel Telegraph for Go](https://github.com/pe
 ## Installation
 
 ```bash
-cargo add laravel-telegraph@1.2.0
+cargo add laravel-telegraph@1.3.0
 ```
 
-Declared minimum Rust version: 1.99. The tested dependency set is Laravel Rust and Queue 0.3.0, teloxide-core 0.13.0 and reqwest 0.12.28. PostgreSQL is used for persisted bots and chats; native Database and Redis queues are tested. Standalone sending does not require a database. This release targets Laravel Rust 0.3.x; applications on Laravel Rust 0.2.x must pin Telegraph to `=1.1.0`, and applications on Laravel Rust 0.1.x to `=1.0.1`. Registry availability depends on separate crates.io publication. Only the exact dependency set listed here is validated. See [installation](docs/installation.md) for the exact validation environment.
+Declared minimum Rust version: 1.99. The tested dependency set is Laravel Rust and Queue 0.7.0, teloxide-core 0.13.0 and reqwest 0.12.28. PostgreSQL is used for persisted bots and chats; native Database and Redis queues are tested. Standalone sending does not require a database. Telegraph 1.3.0 targets Laravel Rust 0.7.x. For Laravel Rust 0.3.x pin Telegraph to `=1.2.0`; applications on Laravel Rust 0.2.x must pin Telegraph to `=1.1.0`, and applications on Laravel Rust 0.1.x to `=1.0.1`. Registry availability depends on separate crates.io publication. Only the exact dependency set listed here is validated. See [installation](docs/installation.md) for the exact validation environment.
 
 ## Send a message
 

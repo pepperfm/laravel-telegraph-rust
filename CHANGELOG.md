@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 — 2026-12-27
+
+- Target Laravel Rust and Queue 0.7. Applications on Laravel Rust 0.3 should pin Telegraph to `=1.2.0`.
+- Use `Refused::new` for terminal notification failures. Preserve retry behavior, queue payloads and database schema.
+- Update the independent consumer and dependency graph checks for Laravel 0.7.
+
 ## 1.2.0 — 2026-12-11
 
 - **Breaking dependency change:** target Laravel Rust and Queue 0.3 instead of 0.2. Existing Laravel Rust 0.2 applications should pin Telegraph to `=1.1.0`.

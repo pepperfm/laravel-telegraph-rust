@@ -92,12 +92,12 @@ impl TelegraphChannel {
 }
 
 fn terminal_failure(message: impl Into<String>) -> laravel::Error {
-    laravel::Error::new(500, Refused(message.into()))
+    laravel::Error::new(500, Refused::new(message))
 }
 
 fn delivery_failure(error: Error) -> laravel::Error {
     // Laravel's fixed backoff cannot guarantee safe retry or honor arbitrary retry_after.
-    let refused = Refused("Telegraph delivery requires explicit retry decision".into());
+    let refused = Refused::new("Telegraph delivery requires explicit retry decision");
     laravel::Error::new(500, DeliveryFailure { error, refused })
 }
 
